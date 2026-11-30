@@ -1,11 +1,10 @@
-﻿using System.Drawing;
-using System.Numerics;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.Marshalling;
-using ImGuiNET;
+﻿using ImGuiNET;
 using SharpPluginLoader.Core.IO;
 using SharpPluginLoader.Core.Memory;
+using System.Drawing;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 namespace SharpPluginLoader.Core.Rendering
 {
@@ -206,6 +205,7 @@ namespace SharpPluginLoader.Core.Rendering
             config->KeyboardNavigation = (io.ConfigFlags & ImGuiConfigFlags.NavEnableKeyboard) != 0;
             config->FontScale = io.FontGlobalScale;
             config->WindowTransparency = _baseAlpha;
+            config->Viewports = _viewportsEnabled;
             InternalCalls.SaveGuiConfig(config);
             Utf8StringMarshaller.Free(config->MenuKey);
             MemoryUtil.Free(config);
@@ -249,9 +249,12 @@ namespace SharpPluginLoader.Core.Rendering
             // Set NavNoCaptureKeyboard because it doesn't include ctrl+tab and handle it by
             // checking io.NavActive when deciding to block keyboard or not.
             io.ConfigFlags |= ImGuiConfigFlags.NavNoCaptureKeyboard;
-            // Currently causes a freeze when dragging a window outside of the main window.
-            // Most likely the WndProc doesn't process events anymore which causes windows to think it's frozen.
-            // io.ConfigFlags |= ImGuiConfigFlags.ViewportsEnable;
+
+            _viewportsEnabled = config->Viewports;
+            if (_viewportsEnabled)
+            {
+                io.ConfigFlags |= ImGuiConfigFlags.ViewportsEnable;
+            }
             if (config->KeyboardNavigation)
             {
                 io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
@@ -469,6 +472,11 @@ namespace SharpPluginLoader.Core.Rendering
                                 _optionsChanged = true;
                             }
 
+                            if (ImGui.Checkbox("Multi-Viewport (Restart Required)", ref _viewportsEnabled))
+                            {
+                                _optionsChanged = true;
+                            }
+
                             ImGui.Checkbox("Draw Primitives as Wireframe",
                                 ref MemoryUtil.AsRef(_renderingOptionPointers.DrawPrimitivesAsWireframe));
 
@@ -670,6 +678,7 @@ namespace SharpPluginLoader.Core.Rendering
         private static float _baseAlpha = 1.0f;
         private static RenderingOptionPointers _renderingOptionPointers;
         private static bool _optionsChanged = false;
+        private static bool _viewportsEnabled = false;
         private static Vector2 _viewportSize;
         private static Vector2 _windowSize;
         private static Vector2 _mousePos;
@@ -721,6 +730,7 @@ namespace SharpPluginLoader.Core.Rendering
         public bool KeyboardNavigation;
         public float FontScale;
         public float WindowTransparency;
+        public bool Viewports;
     }
 
     public enum ShaderSourceType : int

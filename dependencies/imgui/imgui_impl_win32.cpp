@@ -1018,9 +1018,13 @@ static void ImGui_ImplWin32_GetWin32StyleFromViewportFlags(ImGuiViewportFlags fl
 
 static HWND ImGui_ImplWin32_GetHwndFromViewportID(ImGuiID viewport_id)
 {
-    if (viewport_id != 0)
-        if (ImGuiViewport* viewport = igFindViewportByID(viewport_id))
-            return (HWND)viewport->PlatformHandle;
+    if (viewport_id != 0) {
+        if (ImGuiViewport* viewport = igFindViewportByID(viewport_id)) {
+            HWND hwnd = (HWND)viewport->PlatformHandle;
+            if (hwnd && ::GetWindowThreadProcessId(hwnd, nullptr) == ::GetCurrentThreadId())
+                return hwnd;
+        }
+    }
     return nullptr;
 }
 
@@ -1321,6 +1325,31 @@ static void ImGui_ImplWin32_ShutdownPlatformInterface()
 {
     ::UnregisterClass(_T("ImGui Platform"), ::GetModuleHandle(nullptr));
     igDestroyPlatformWindows();
+}
+
+void ImGui_ImplWin32_DispatchPlatformWindowMessages()
+{
+    if (igGetCurrentContext() == nullptr) {
+        return;
+    }
+
+    const ImGuiPlatformIO& platform_io = *igGetPlatformIO();
+    const auto thread_id = ::GetCurrentThreadId();
+    for (auto i = 0; i < platform_io.Viewports.Size; i++) {
+        const ImGuiViewport* viewport = platform_io.Viewports.Data[i];
+        const auto hwnd = static_cast<HWND>(viewport->PlatformHandleRaw);
+        if (hwnd == nullptr || ::GetWindowThreadProcessId(hwnd, nullptr) != thread_id) {
+            continue;
+        }
+
+        MSG msg;
+        while (::PeekMessage(&msg, hwnd, 0, 0, PM_REMOVE)) {
+            ::TranslateMessage(&msg);
+            ::DispatchMessage(&msg);
+            if (!::IsWindow(hwnd))
+                break;
+        }
+    }
 }
 
 //---------------------------------------------------------------------------------------------------------

@@ -23,6 +23,16 @@
 // DirectXTK12 References SerializeRootSignature so we need to link this
 #pragma comment(lib, "d3d12.lib")
 
+// With multi-viewports enabled, ImGui creates a real OS window per detached ImGui window. Those windows are created on
+// the render thread. As such, the messages of those windows are also delivered to the render thread. But since the
+// game has its message loop in a different thread, these messages are never actually forwarded to these viewport windows.
+// So instead we just do it ourselves.
+static void dispatch_viewport_window_messages() {
+    if (igGetIO()->ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
+        ImGui_ImplWin32_DispatchPlatformWindowMessages();
+    }
+}
+
 void D3DModule::initialize(CoreClr* coreclr) {
     if (!preloader::LoaderConfig::get().get_imgui_rendering_enabled()) {
         dlog::debug("Skipping D3D module initialization because imgui rendering is disabled");
@@ -516,6 +526,7 @@ void D3DModule::d3d12_present_hook_core(IDXGISwapChain* swap_chain, const std::s
     }
 
     // Start new frame
+    dispatch_viewport_window_messages();
     ImGui_ImplDX12_NewFrame();
     ImGui_ImplWin32_NewFrame();
 
@@ -674,6 +685,7 @@ void D3DModule::d3d11_present_hook_core(IDXGISwapChain* swap_chain, const std::s
         prm->render_primitives_for_d3d11(m_d3d11_device_context);
     }
 
+    dispatch_viewport_window_messages();
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
 

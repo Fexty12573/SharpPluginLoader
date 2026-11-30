@@ -50,4 +50,7 @@ public void OnImGuiFreeRender()
 }
 ```
 
+### Multi-Viewport
+ImGui windows can optionally be dragged out of the game window and into their own OS windows (e.g. onto a second monitor). This is disabled by default. Enable it with the **Multi-Viewport** checkbox in the SPL menu (Options) or by setting `"Viewports": true` in the `SPL` section of `loader-config.json`. A game restart is required for the change to take effect. This works best in windowed and borderless mode, using it in exclusive fullscreen will likely lead to issues.
+
 For more information on how to use ImGui, you can check out the [ImGui Demo](https://github.com/ocornut/imgui/blob/docking/imgui_demo.cpp).

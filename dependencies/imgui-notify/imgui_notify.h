@@ -262,7 +262,11 @@ namespace ImGui
 	/// </summary>
 	NOTIFY_INLINE void RenderNotifications()
 	{
-		const auto vp_size = igGetMainViewport()->Size;
+		// With multi-viewport enabled the main viewport is positioned in screen coordinates,
+		// so toast positions have to be offset by it.
+		const auto vp = igGetMainViewport();
+		const auto vp_pos = vp->Pos;
+		const auto vp_size = vp->Size;
 
 		float height = 0.f;
 
@@ -295,7 +299,8 @@ namespace ImGui
 
 			//PushStyleColor(ImGuiCol_Text, text_color);
 			igSetNextWindowBgAlpha(opacity);
-			igSetNextWindowPos(ImVec2(vp_size.x - NOTIFY_PADDING_X, vp_size.y - NOTIFY_PADDING_Y - height), ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+			igSetNextWindowViewport(vp->ID);
+			igSetNextWindowPos(ImVec2(vp_pos.x + vp_size.x - NOTIFY_PADDING_X, vp_pos.y + vp_size.y - NOTIFY_PADDING_Y - height), ImGuiCond_Always, ImVec2(1.0f, 1.0f));
 			igBegin(window_name, NULL, NOTIFY_TOAST_FLAGS);
 
 			// Here we render the toast content

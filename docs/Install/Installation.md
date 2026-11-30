@@ -42,6 +42,8 @@ DOTNET_ROOT= WINEDLLOVERRIDES="ucrtbase,dinput8=n,b" %command%
 ### Config
 SPL configuration is stored in `loader-config.json` in the same directory as `MonsterHunterWorld.exe`. It will be automatically generated when using SPL.
 
+The `SPL` section contains the loader's UI settings. Set `Viewports` to `true` to allow ImGui windows to be dragged out of the game window.
+
 ### Menu
 Press `F9` to access the SPL menu in-game. Plugins may add various UI in this menu.
 

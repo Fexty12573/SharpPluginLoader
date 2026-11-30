@@ -22,6 +22,7 @@ namespace preloader {
                 {"KeyboardNavigation", c.Gui.KeyboardNavigation},
                 {"FontScale", c.Gui.FontScale},
                 {"WindowTransparency", c.Gui.WindowTransparency},
+                {"Viewports", c.Gui.Viewports},
             }}
         };
     }
@@ -42,6 +43,7 @@ namespace preloader {
             json_try_get(spl, "KeyboardNavigation", c.Gui.KeyboardNavigation);
             json_try_get(spl, "FontScale", c.Gui.FontScale);
             json_try_get(spl, "WindowTransparency", c.Gui.WindowTransparency);
+            json_try_get(spl, "Viewports", c.Gui.Viewports);
         }
     }
 #undef json_try_get

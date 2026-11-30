@@ -9,6 +9,7 @@ namespace preloader {
         bool KeyboardNavigation = false;
         float FontScale = 1.0f;
         float WindowTransparency = 1.0f;
+        bool Viewports = false; // ImGui viewports
     };
 
     struct ConfigFile {

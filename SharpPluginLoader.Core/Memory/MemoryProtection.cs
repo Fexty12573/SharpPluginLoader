@@ -34,19 +34,19 @@ public class MemoryProtection : IDisposable
         _oldProtect = ReloadedMemory.CurrentProcess.ChangePermission((nuint)address, size, protection);
     }
 
-    private void ReleaseUnmanagedResources()
+    private void RestoreOriginal()
     {
         ReloadedMemory.CurrentProcess.ChangePermission((nuint)_address, _size, _oldProtect);
     }
 
     public void Dispose()
     {
-        ReleaseUnmanagedResources();
+        RestoreOriginal();
         GC.SuppressFinalize(this);
     }
 
     ~MemoryProtection()
     {
-        ReleaseUnmanagedResources();
+        RestoreOriginal();
     }
 }

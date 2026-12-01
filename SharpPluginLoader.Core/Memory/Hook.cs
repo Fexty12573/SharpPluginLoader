@@ -67,21 +67,10 @@ namespace SharpPluginLoader.Core.Memory
             _hook = ReloadedHooks.Instance.CreateHook(hook, address).Activate();
         }
 
-        private void ReleaseUnmanagedResources()
-        {
-            if (IsEnabled)
-                _hook.Disable();
-        }
-
         public void Dispose()
         {
-            ReleaseUnmanagedResources();
-            GC.SuppressFinalize(this);
-        }
-
-        ~Hook()
-        {
-            ReleaseUnmanagedResources();
+            if (IsEnabled)
+                Disable();
         }
 
         private readonly IHook<TFunction> _hook;

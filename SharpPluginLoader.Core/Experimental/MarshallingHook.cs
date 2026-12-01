@@ -14,7 +14,7 @@ namespace SharpPluginLoader.Core.Experimental
 {
     public class MarshallingHook
     {
-        public static MarshallingHook<TFunction> Create<TFunction>(long functionAddress, TFunction hook) 
+        public static MarshallingHook<TFunction> Create<TFunction>(long functionAddress, TFunction hook)
             where TFunction : Delegate
         {
             return new MarshallingHook<TFunction>(hook, functionAddress);
@@ -29,7 +29,7 @@ namespace SharpPluginLoader.Core.Experimental
 
             if (hook is IHook hookT)
                 return hookT;
-            
+
             return null;
         }
 
@@ -80,7 +80,7 @@ namespace SharpPluginLoader.Core.Experimental
                     .GetProperty("OriginalFunction")
                     ?.GetValue(_hook) is not Delegate original)
                 throw new InvalidOperationException("Failed to get original function");
-            
+
             _managedToNative = new Forwarder(original, ForwarderType.ManagedToNative, function);
 
             _hook.Activate();
@@ -95,21 +95,10 @@ namespace SharpPluginLoader.Core.Experimental
         private readonly Forwarder _managedToNative;
         private readonly IHook _hook;
 
-        private void ReleaseUnmanagedResources()
+        public void Dispose()
         {
             if (IsEnabled)
                 Disable();
-        }
-
-        public void Dispose()
-        {
-            ReleaseUnmanagedResources();
-            GC.SuppressFinalize(this);
-        }
-
-        ~MarshallingHook()
-        {
-            ReleaseUnmanagedResources();
         }
         #endregion
     }

@@ -33,6 +33,8 @@ namespace SharpPluginLoader.Core.Memory
 
             return Create(addr - offset, hook);
         }
+
+        internal static object CreateHookLock = new();
     }
 
     /// <summary>
@@ -64,7 +66,10 @@ namespace SharpPluginLoader.Core.Memory
         #region Internal
         internal Hook(TFunction hook, long address)
         {
-            _hook = ReloadedHooks.Instance.CreateHook(hook, address).Activate();
+            lock (Hook.CreateHookLock)
+            {
+                _hook = ReloadedHooks.Instance.CreateHook(hook, address).Activate();
+            }
         }
 
         public void Dispose()

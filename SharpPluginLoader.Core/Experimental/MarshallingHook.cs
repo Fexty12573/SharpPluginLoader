@@ -9,12 +9,13 @@ using System.Threading.Tasks;
 using Reloaded.Hooks;
 using Reloaded.Hooks.Definitions;
 using Reloaded.Hooks.Definitions.Structs;
+using SharpPluginLoader.Core.Memory;
 
 namespace SharpPluginLoader.Core.Experimental
 {
     public class MarshallingHook
     {
-        public static MarshallingHook<TFunction> Create<TFunction>(long functionAddress, TFunction hook) 
+        public static MarshallingHook<TFunction> Create<TFunction>(long functionAddress, TFunction hook)
             where TFunction : Delegate
         {
             return new MarshallingHook<TFunction>(hook, functionAddress);
@@ -29,7 +30,7 @@ namespace SharpPluginLoader.Core.Experimental
 
             if (hook is IHook hookT)
                 return hookT;
-            
+
             return null;
         }
 
@@ -71,19 +72,22 @@ namespace SharpPluginLoader.Core.Experimental
         #region Internal
         internal MarshallingHook(TFunction function, long functionAddress)
         {
-            _nativeToManaged = new Forwarder(function, ForwarderType.NativeToManaged);
+            lock (Hook.CreateHookLock)
+            {
+                _nativeToManaged = new Forwarder(function, ForwarderType.NativeToManaged);
 
-            _hook = MarshallingHook.CreateHook(_nativeToManaged, functionAddress) ??
-                    throw new InvalidOperationException("Failed to create hook");
+                _hook = MarshallingHook.CreateHook(_nativeToManaged, functionAddress) ??
+                        throw new InvalidOperationException("Failed to create hook");
 
-            if (GetGenericHookType(_nativeToManaged.Delegate.Type)
-                    .GetProperty("OriginalFunction")
-                    ?.GetValue(_hook) is not Delegate original)
-                throw new InvalidOperationException("Failed to get original function");
-            
-            _managedToNative = new Forwarder(original, ForwarderType.ManagedToNative, function);
+                if (GetGenericHookType(_nativeToManaged.Delegate.Type)
+                        .GetProperty("OriginalFunction")
+                        ?.GetValue(_hook) is not Delegate original)
+                    throw new InvalidOperationException("Failed to get original function");
 
-            _hook.Activate();
+                _managedToNative = new Forwarder(original, ForwarderType.ManagedToNative, function);
+
+                _hook.Activate();
+            }
         }
 
         private static Type GetGenericHookType(Type delegateType)
@@ -95,21 +99,10 @@ namespace SharpPluginLoader.Core.Experimental
         private readonly Forwarder _managedToNative;
         private readonly IHook _hook;
 
-        private void ReleaseUnmanagedResources()
+        public void Dispose()
         {
             if (IsEnabled)
                 Disable();
-        }
-
-        public void Dispose()
-        {
-            ReleaseUnmanagedResources();
-            GC.SuppressFinalize(this);
-        }
-
-        ~MarshallingHook()
-        {
-            ReleaseUnmanagedResources();
         }
         #endregion
     }

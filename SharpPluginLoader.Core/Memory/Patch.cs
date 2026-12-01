@@ -122,11 +122,6 @@ public readonly struct Patch : IDisposable
 
     public void Dispose()
     {
-        ReleaseUnmanagedResources();
-    }
-
-    private void ReleaseUnmanagedResources()
-    {
         if (IsEnabled)
             Disable();
     }

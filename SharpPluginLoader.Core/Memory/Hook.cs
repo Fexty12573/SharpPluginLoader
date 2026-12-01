@@ -31,7 +31,7 @@ namespace SharpPluginLoader.Core.Memory
             if (addr == 0)
                 return null;
 
-            return Create(addr - offset, hook);
+            return Create(addr + offset, hook);
         }
 
         internal static object CreateHookLock = new();

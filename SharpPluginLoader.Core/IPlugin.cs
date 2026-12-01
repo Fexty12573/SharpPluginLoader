@@ -1,11 +1,10 @@
-﻿using System.Reflection;
-using SharpPluginLoader.Core.Actions;
+﻿using SharpPluginLoader.Core.Actions;
 using SharpPluginLoader.Core.Components;
-using SharpPluginLoader.Core.Configuration;
 using SharpPluginLoader.Core.Entities;
 using SharpPluginLoader.Core.Networking;
-using SharpPluginLoader.Core.Resources;
 using SharpPluginLoader.Core.Rendering;
+using SharpPluginLoader.Core.Resources;
+using System.Reflection;
 
 namespace SharpPluginLoader.Core
 {
@@ -37,6 +36,9 @@ namespace SharpPluginLoader.Core
 
         /// <inheritdoc cref="IPlugin.OnResourceLoad"/>
         internal bool OnResourceLoad;
+
+        /// <inheritdoc cref="IPlugin.OnPreResourceLoad"/>
+        internal bool OnPreResourceLoad;
 
         /// <inheritdoc cref="IPlugin.OnCreateShader"/>
         internal bool OnCreateShader;
@@ -248,6 +250,26 @@ namespace SharpPluginLoader.Core
         /// </remarks>
         [PluginEvent]
         public void OnResourceLoad(Resource? resource, MtDti dti, string path, LoadFlags flags) => throw new NotImplementedException();
+
+        /// <summary>
+        /// Gets called before a resource is requested/loaded.
+        /// </summary>
+        /// <param name="dti">The DTI of the resource</param>
+        /// <param name="path">The file path of the resource, without its extension. Can be replaced.</param>
+        /// <param name="flags">The flags passed to the request. Can be replaced</param>
+        /// <remarks>
+        /// You can modify the <paramref name="path"/> and <paramref name="flags"/> parameters
+        /// to change which resource actually gets requested/loaded, and how.
+        /// 
+        /// This event is specifically for the purpose of replacing resources. If your goal is to
+        /// simply react to a specific resource being loaded, use <see cref="OnResourceLoad"/> instead.
+        /// 
+        /// Resources passed to this function are weak references.
+        /// If you want to keep the resource passed to this function alive you must call
+        /// <see cref="Resource.MakeStrongRef"/> on it.
+        /// </remarks>
+        [PluginEvent]
+        public void OnPreResourceLoad(MtDti dti, ref string path, ref LoadFlags flags) => throw new NotImplementedException();
 
         /// <summary>
         /// Gets called when the game creates a shader. Comes from multiple threads at once.

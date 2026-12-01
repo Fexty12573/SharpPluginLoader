@@ -52,9 +52,13 @@ public static class ResourceManager
 
     private static nint GetResourceHook(nint resourceMgr, nint dti, string path, LoadFlags flags)
     {
+        var dtiObj = new MtDti(dti);
+
+        foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnPreResourceLoad))
+            plugin.OnPreResourceLoad(dtiObj, ref path, ref flags);
+
         var resource = _getResourceHook.Original(resourceMgr, dti, path, flags);
         var resObj = resource != 0 ? new Resource(resource, true) : null;
-        var dtiObj = new MtDti(dti);
 
         foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnResourceLoad))
             plugin.OnResourceLoad(resObj, dtiObj, path, flags);

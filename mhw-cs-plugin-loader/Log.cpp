@@ -107,17 +107,25 @@ static std::string wstring_to_utf8(std::wstring_view str) {
 
 void log(LogLevel level, const std::string& msg) {
     const auto time = std::format("[ {:%H:%M:%S} | SPL ] ", std::chrono::system_clock::now());
-    log_raw(level, msg.c_str(), msg.size(), time.c_str(), time.size(), WriteConsoleA);
-    if (s_file) {
-        s_file << time << msg << '\n' << std::flush;
+    std::stringstream ss(msg);
+    std::string line;
+    while (std::getline(ss, line, '\n')) {
+        log_raw(level, line.c_str(), line.size(), time.c_str(), time.size(), WriteConsoleA);
+        if (s_file) {
+            s_file << time << line << '\n' << std::flush;
+        }
     }
 }
 
 void log(LogLevel level, const std::wstring& msg) {
     const auto time = std::format(L"[ {:%T} | SPL ] ", std::chrono::system_clock::now());
-    log_raw(level, msg.c_str(), msg.size(), time.c_str(), time.size(), WriteConsoleW);
-    if (s_file) {
-        s_file << wstring_to_utf8(time) << wstring_to_utf8(msg) << '\n' << std::flush;
+    std::wstringstream ss(msg);
+    std::wstring line;
+    while (std::getline(ss, line, L'\n')) {
+        log_raw(level, line.c_str(), line.size(), time.c_str(), time.size(), WriteConsoleA);
+        if (s_file) {
+            s_file << wstring_to_utf8(time) << wstring_to_utf8(line) << '\n' << std::flush;
+        }
     }
 }
 

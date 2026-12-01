@@ -1,6 +1,7 @@
 #include "Log.h"
 #include "Config.h"
 #include "LoaderConfig.h"
+#include "Preloader.h"
 
 #include <chrono>
 #include <fstream>
@@ -26,31 +27,43 @@ static loader::LogLevel to_loader_level(LogLevel level) {
     return loader::INFO;
 }
 
+static void init_console(const preloader::LoaderConfig& loader_config) {
+    const auto& log_level = loader_config.get_log_level();
+    if (log_level == "DEBUG") {
+        s_console_log_level = loader::DEBUG;
+    } else if (log_level == "INFO") {
+        s_console_log_level = loader::INFO;
+    } else if (log_level == "WARNING") {
+        s_console_log_level = loader::WARN;
+    } else if (log_level == "ERROR") {
+        s_console_log_level = loader::ERR;
+    } else {
+        MessageBoxA(nullptr,
+            std::format("[SPL] Invalid log level: \"{}\"\nIf installed, Stracker's Loader may crash", log_level).c_str(),
+            "Error", MB_ICONERROR);
+    }
+
+    s_console = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (s_console == INVALID_HANDLE_VALUE) {
+        MessageBoxA(nullptr, "[SPL] Failed to get console handle", "Error", MB_ICONERROR);
+    }
+}
+
+void force_open_console() {
+    auto& loader_config = preloader::LoaderConfig::get();
+    if (!loader_config.get_log_cmd()) {
+        open_console();
+        s_log_to_cmd = true;
+        init_console(loader_config);
+    }
+}
+
 static void log_raw(LogLevel level, const void* msg, size_t msg_length, const void* time_msg, size_t time_msg_length, OutputFunc write) {
     if (s_log_to_cmd && !s_console) {
         auto& loader_config = preloader::LoaderConfig::get();
-
-        const auto& log_level = loader_config.get_log_level();
-        if (log_level == "DEBUG") {
-            s_console_log_level = loader::DEBUG;
-        } else if (log_level == "INFO") {
-            s_console_log_level = loader::INFO;
-        } else if (log_level == "WARNING") {
-            s_console_log_level = loader::WARN;
-        } else if (log_level == "ERROR") {
-            s_console_log_level = loader::ERR;
-        } else {
-            MessageBoxA(nullptr,
-                std::format("[SPL] Invalid log level: \"{}\"\nIf installed, Stracker's Loader may crash", log_level).c_str(),
-                "Error", MB_ICONERROR);
-        }
-
         s_log_to_cmd = loader_config.get_log_cmd();
         if (s_log_to_cmd) {
-            s_console = GetStdHandle(STD_OUTPUT_HANDLE);
-            if (s_console == INVALID_HANDLE_VALUE) {
-                MessageBoxA(nullptr, "[SPL] Failed to get console handle", "Error", MB_ICONERROR);
-            }
+            init_console(loader_config);
         }
     }
 
@@ -69,7 +82,7 @@ static void log_raw(LogLevel level, const void* msg, size_t msg_length, const vo
         write(s_console, msg, (UINT)msg_length, nullptr, nullptr);
         write(s_console, "\n", 1, nullptr, nullptr);
 
-        SetConsoleTextAttribute(s_console, 0);
+        SetConsoleTextAttribute(s_console, FOREGROUND_WHITE);
     }
 }
 
@@ -94,17 +107,25 @@ static std::string wstring_to_utf8(std::wstring_view str) {
 
 void log(LogLevel level, const std::string& msg) {
     const auto time = std::format("[ {:%H:%M:%S} | SPL ] ", std::chrono::system_clock::now());
-    log_raw(level, msg.c_str(), msg.size(), time.c_str(), time.size(), WriteConsoleA);
-    if (s_file) {
-        s_file << time << msg << '\n' << std::flush;
+    std::stringstream ss(msg);
+    std::string line;
+    while (std::getline(ss, line, '\n')) {
+        log_raw(level, line.c_str(), line.size(), time.c_str(), time.size(), WriteConsoleA);
+        if (s_file) {
+            s_file << time << line << '\n' << std::flush;
+        }
     }
 }
 
 void log(LogLevel level, const std::wstring& msg) {
     const auto time = std::format(L"[ {:%T} | SPL ] ", std::chrono::system_clock::now());
-    log_raw(level, msg.c_str(), msg.size(), time.c_str(), time.size(), WriteConsoleW);
-    if (s_file) {
-        s_file << wstring_to_utf8(time) << wstring_to_utf8(msg) << '\n' << std::flush;
+    std::wstringstream ss(msg);
+    std::wstring line;
+    while (std::getline(ss, line, L'\n')) {
+        log_raw(level, line.c_str(), line.size(), time.c_str(), time.size(), WriteConsoleA);
+        if (s_file) {
+            s_file << wstring_to_utf8(time) << wstring_to_utf8(line) << '\n' << std::flush;
+        }
     }
 }
 

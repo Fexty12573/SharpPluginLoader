@@ -2,6 +2,7 @@
 #include "Config.h"
 #include "Log.h"
 #include "hostfxr.h"
+#include "HResultHandler.h"
 
 #include <Windows.h>
 #include <nethost.h>
@@ -26,19 +27,15 @@ CoreClr::CoreClr() {
     using namespace config;
 
     constexpr size_t BUFFER_SIZE = 1024;
-
     char_t buffer[BUFFER_SIZE];
     size_t buffer_size = BUFFER_SIZE;
-    const int result = get_hostfxr_path(buffer, &buffer_size, nullptr);
-    if (result != 0) {
-        dlog::error("Failed to get hostfxr path: {}", result);
-        return;
+    if (get_hostfxr_path(buffer, &buffer_size, nullptr) != 0) {
+        dlog::fatal_error("Failed to get hostfxr path, make sure you've installed .NET Desktop Runtime");
     }
 
     m_hostfxr = LoadLibraryW(buffer);
     if (m_hostfxr == nullptr) {
-        dlog::error("Failed to load hostfxr: {}", GetLastError());
-        return;
+        dlog::fatal_error("Failed to load hostfxr: {}", GetLastError());
     }
 
     GET_HOSTFXR_FUNCTION(initialize, hostfxr_initialize_for_runtime_config);
@@ -46,34 +43,24 @@ CoreClr::CoreClr() {
     GET_HOSTFXR_FUNCTION(close, hostfxr_close);
 
     if (!initialize || !get_delegate || !close) {
-        dlog::error("Failed to get hostfxr functions");
-        return;
+        dlog::fatal_error("Failed to get hostfxr functions");
     }
 
     hostfxr_handle ctx = nullptr;
-    HRESULT hr = initialize(SPL_RUNTIME_CONFIG.data(), nullptr, &ctx);
-    if (FAILED(hr)) {
-        dlog::error("Failed to initialize hostfxr: {}", hr);
-        return;
-    }
+    HandleResult(initialize(SPL_RUNTIME_CONFIG.data(), nullptr, &ctx),
+        "Failed to initialize hostfxr, check that you've installed the correct .NET version");
 
-    hr = get_delegate(ctx, hdt_load_assembly_and_get_function_pointer, (void**)&m_load_assembly_and_get_function_pointer);
-    if (FAILED(hr)) {
-        dlog::error("Failed to get load_assembly_and_get_function_pointer delegate: {}", hr);
-        return;
-    }
+    HandleResult(get_delegate(
+        ctx,
+        hdt_load_assembly_and_get_function_pointer,
+        (void**)&m_load_assembly_and_get_function_pointer
+    ), "Failed to get load_assembly_and_get_function_pointer delegate");
 
-    hr = get_delegate(ctx, hdt_load_assembly, (void**)&m_load_assembly);
-    if (FAILED(hr)) {
-        dlog::error("Failed to get load_assembly delegate: {}", hr);
-        return;
-    }
+    HandleResult(get_delegate(ctx, hdt_load_assembly, (void**)&m_load_assembly),
+        "Failed to get load_assembly delegate");
 
-    hr = get_delegate(ctx, hdt_get_function_pointer, (void**)&m_get_function_pointer);
-    if (FAILED(hr)) {
-        dlog::error("Failed to get get_function_pointer delegate: {}", hr);
-        return;
-    }
+    HandleResult(get_delegate(ctx, hdt_get_function_pointer, (void**)&m_get_function_pointer),
+        "Failed to get get_function_pointer delegate");
 
     close(ctx);
 
@@ -82,33 +69,22 @@ CoreClr::CoreClr() {
     dlog::debug("Loading bootstrapper from {}", bootstrapper_path.string());
 
     // Load the bootstrapper assembly into the default ALC
-    hr = m_load_assembly(bootstrapper_path.c_str(), nullptr, nullptr);
-    if (FAILED(hr)) {
-        dlog::error("Failed to load bootstrapper assembly: {}", hr);
-        return;
-    }
+    HandleResult(m_load_assembly(bootstrapper_path.c_str(), nullptr, nullptr),
+        "Failed to load bootstrapper assembly");
 
-    hr = m_get_function_pointer(
+    HandleResult(m_get_function_pointer(
         L"SharpPluginLoader.Bootstrapper.EntryPoint, SharpPluginLoader.Bootstrapper",
         L"Initialize",
         UNMANAGEDCALLERSONLY_METHOD,
         nullptr, nullptr, (void**)&m_bootstrapper_initialize
-    );
-    if (FAILED(hr)) {
-        dlog::error("Failed to get bootstrapper initialize function: {}", hr);
-        return;
-    }
+    ), "Failed to get bootstrapper initialize function, verify .NET version in SharpPluginLoader.runtimeconfig.json");
 
-    hr = m_get_function_pointer(
+    HandleResult(m_get_function_pointer(
         L"SharpPluginLoader.Bootstrapper.EntryPoint, SharpPluginLoader.Bootstrapper",
         L"Shutdown",
         UNMANAGEDCALLERSONLY_METHOD,
         nullptr, nullptr, (void**)&m_bootstrapper_shutdown
-    );
-    if (FAILED(hr)) {
-        dlog::error("Failed to get bootstrapper shutdown function: {}", hr);
-        return;
-    }
+    ), "Failed to get bootstrapper shutdown function");
 
     ManagedFunctionPointersInternal managed_function_pointers_internal{};
     m_bootstrapper_initialize(public_log_interface, &managed_function_pointers_internal);
@@ -133,15 +109,14 @@ void CoreClr::initialize_core_assembly() const {
 }
 
 void* CoreClr::get_method_internal(std::wstring_view assembly, const std::wstring& type, const std::wstring& method) const {
-    void* function_pointer = nullptr;
-
     if (assembly.starts_with(L"SharpPluginLoader.Core")) {
         return m_find_core_method(type.c_str(), method.c_str());
     }
 
+    void* function_pointer = nullptr;
     const auto qualified_name = std::format(L"{}, {}", type, assembly);
     dlog::debug(L"Getting function pointer for {} -> {}", qualified_name, method);
-    const auto hr = m_get_function_pointer(
+    HRESULT hr = m_get_function_pointer(
         qualified_name.c_str(),
         method.c_str(),
         UNMANAGEDCALLERSONLY_METHOD,
@@ -149,7 +124,6 @@ void* CoreClr::get_method_internal(std::wstring_view assembly, const std::wstrin
         nullptr,
         &function_pointer
     );
-
     if (FAILED(hr)) {
         dlog::debug(L"Failed to get function pointer for {}.{}: {}", type, method, hr);
         return nullptr;

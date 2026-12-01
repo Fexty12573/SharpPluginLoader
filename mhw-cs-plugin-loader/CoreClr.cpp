@@ -50,11 +50,8 @@ CoreClr::CoreClr() {
     HandleResult(initialize(SPL_RUNTIME_CONFIG.data(), nullptr, &ctx),
         "Failed to initialize hostfxr, check that you've installed the correct .NET version");
 
-    HandleResult(get_delegate(
-        ctx,
-        hdt_load_assembly_and_get_function_pointer,
-        (void**)&m_load_assembly_and_get_function_pointer
-    ), "Failed to get load_assembly_and_get_function_pointer delegate");
+    HandleResult(get_delegate(ctx, hdt_load_assembly_and_get_function_pointer, (void**)&m_load_assembly_and_get_function_pointer),
+        "Failed to get load_assembly_and_get_function_pointer delegate");
 
     HandleResult(get_delegate(ctx, hdt_load_assembly, (void**)&m_load_assembly),
         "Failed to get load_assembly delegate");

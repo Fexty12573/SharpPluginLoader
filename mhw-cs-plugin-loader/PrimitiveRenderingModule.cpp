@@ -156,7 +156,6 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
     context->VSSetConstantBuffers(0, 1, m_d3d11_viewproj_buffer.GetAddressOf());
 
     // Common variables
-    int i = 0;
     constexpr std::array<u32, 2> strides = {
         sizeof(Vertex),
         sizeof(Instance)
@@ -173,19 +172,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         HandleResult(context->Map(m_d3d11_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
         auto data = (Instance*)msr.pData;
 
-        for (const auto& sphere : m_spheres) {
-            const XMMATRIX scale = XMMatrixScaling(sphere.sphere.r, sphere.sphere.r, sphere.sphere.r);
-            const XMMATRIX translation = XMMatrixTranslation(sphere.sphere.pos.x, sphere.sphere.pos.y, sphere.sphere.pos.z);
-
-            data[i++] = {
-                .Transform = XMMatrixTranspose(scale * translation),
-                .Color = { sphere.color.r, sphere.color.g, sphere.color.b, sphere.color.a }
-            };
-
-            if (i >= MAX_INSTANCES) {
-                break;
-            }
-        }
+        prepare_sphere_data(data);
 
         context->Unmap(m_d3d11_transform_buffer.Get(), 0);
 
@@ -203,30 +190,17 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         );
         context->DrawIndexedInstanced(
             m_d3d11_sphere.IndexCount,
-            i, 0, 0, 0
+            m_sphere_count, 0, 0, 0
         );
     }
 
     // OBBs ---------------------------------
     if (m_cube_count != 0) {
         // Build Instance Data
-        i = 0;
         HandleResult(context->Map(m_d3d11_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
         auto data = (Instance*)msr.pData;
 
-        for (const auto& cube : m_cubes) {
-            const XMMATRIX scale = XMMatrixScaling(cube.obb.extent.x, cube.obb.extent.y, cube.obb.extent.z);
-            const XMMATRIX translation_rotation{ cube.obb.coord.ptr() };
-
-            data[i++] = {
-                .Transform = XMMatrixTranspose(scale * translation_rotation),
-                .Color = { cube.color.r, cube.color.g, cube.color.b, cube.color.a }
-            };
-
-            if (i >= MAX_INSTANCES) {
-                break;
-            }
-        }
+        prepare_cube_data(data);
 
         context->Unmap(m_d3d11_transform_buffer.Get(), 0);
 
@@ -244,7 +218,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         );
         context->DrawIndexedInstanced(
             m_d3d11_cube.IndexCount,
-            i, 0, 0, 0
+            m_cube_count, 0, 0, 0
         );
     }
 
@@ -271,15 +245,13 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
             HandleResult(context->Map(m_d3d11_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
             auto data = (Instance*)msr.pData;
 
-            for (const auto& draw_call : group) {
-                data[i++] = {
+            for (u32 i = 0; i < group_size; i++) {
+                const auto& draw_call = group[i];
+
+                data[i] = {
                     .Transform = XMMatrixTranspose(XMMATRIX{ draw_call.Transform.ptr() }),
                     .Color = { draw_call.Color.r, draw_call.Color.g, draw_call.Color.b, draw_call.Color.a }
                 };
-
-                if (i >= MAX_INSTANCES) {
-                    break;
-                }
             }
 
             context->Unmap(m_d3d11_transform_buffer.Get(), 0);
@@ -298,7 +270,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
             );
             context->DrawIndexedInstanced(
                 mesh.IndexCount,
-                i, 0, 0, 0
+                group_size, 0, 0, 0
             );
         }
     }
@@ -306,7 +278,6 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
     // Capsules -----------------------------
     if (m_capsule_count != 0) {
         // Build Instance Data
-        i = 0;
         HandleResult(context->Map(m_d3d11_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
         auto data = (Instance*)msr.pData;
         HandleResult(context->Map(m_d3d11_htop_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
@@ -314,74 +285,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         HandleResult(context->Map(m_d3d11_hbottom_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
         auto data_hbottom = (Instance*)msr.pData;
 
-        for (const auto& capsule : m_capsules) {
-            // Translation
-            XMVECTOR p0{ capsule.capsule.p0.x, capsule.capsule.p0.y, capsule.capsule.p0.z, 1.0f };
-            XMVECTOR p1{ capsule.capsule.p1.x, capsule.capsule.p1.y, capsule.capsule.p1.z, 1.0f };
-            if (XMVectorGetY(p0) > XMVectorGetY(p1)) {
-                std::swap(p0, p1);
-            }
-
-            const XMMATRIX translation_htop = XMMatrixTranslationFromVector(p1);
-            const XMMATRIX translation_hbottom = XMMatrixTranslationFromVector(p0);
-            const XMMATRIX translation_cylinder = XMMatrixTranslationFromVector((p0 + p1) * 0.5f);
-
-            // Rotation
-            // if (ez := {0,1,0}) == (ev := P2-P1/norm(P2-P1)) -> R = Id
-            // if (ez := {0,1,0}) == (ev := P1-P2/norm(P2-P1)) -> R = Id (but swap which cap you use for each end)
-            // else
-            // v = ez x ev
-            // s = norm(ev)
-            // c = ez . ev
-            // R = Id + [v]x + [v]^2x 1/(1+c)
-            XMMATRIX rotation = XMMatrixIdentity();
-            XMVECTOR ez = XMVectorSet(0, 1, 0, 0); // Y-up coordinate system
-            XMVECTOR ev = XMVector3Normalize(XMVectorSubtract(p1, p0));
-
-            // Check if ev is parallel or anti-parallel to ez
-            if (XMVector3Equal(ev, ez) || XMVector3Equal(ev, XMVectorNegate(ez))) {
-                // No rotation needed
-                rotation = XMMatrixIdentity();
-            } else {
-                // Compute the rotation matrix
-                const XMVECTOR v = XMVector3Cross(ez, ev);
-                const float c = XMVectorGetX(XMVector3Dot(ez, ev));
-
-                const XMMATRIX vx = { 0, XMVectorGetZ(v), XMVectorGetY(v), 0,
-                                -XMVectorGetZ(v), 0, XMVectorGetX(v), 0,
-                                -XMVectorGetY(v), -XMVectorGetX(v), 0, 0,
-                                0, 0, 0, 0 };
-                const XMMATRIX vx2 = XMMatrixMultiply(vx, vx);
-
-                rotation = XMMatrixAdd(XMMatrixAdd(XMMatrixIdentity(), vx), vx2 * (1.0f / (1.0f + c)));
-            }
-
-            // Scale
-            const XMMATRIX scale_hemisphere = XMMatrixScaling(capsule.capsule.r, capsule.capsule.r, capsule.capsule.r);
-            const XMMATRIX scale_cylinder = XMMatrixScaling(
-                capsule.capsule.r,
-                XMVectorGetX(XMVector3Length(p1 - p0)) * 0.5f,
-                capsule.capsule.r
-            );
-
-            data[i] = {
-                .Transform = XMMatrixTranspose(scale_cylinder * rotation * translation_cylinder),
-                .Color = { capsule.color.r, capsule.color.g, capsule.color.b, capsule.color.a }
-            };
-            data_htop[i] = {
-                .Transform = XMMatrixTranspose(scale_hemisphere * rotation * translation_htop),
-                .Color = { capsule.color.r, capsule.color.g, capsule.color.b, capsule.color.a }
-            };
-            data_hbottom[i] = {
-                .Transform = XMMatrixTranspose(scale_hemisphere * rotation * translation_hbottom),
-                .Color = { capsule.color.r, capsule.color.g, capsule.color.b, capsule.color.a }
-            };
-
-            i += 1;
-            if (i >= MAX_INSTANCES) {
-                break;
-            }
-        }
+        prepare_capsule_data(data, data_htop, data_hbottom);
 
         context->Unmap(m_d3d11_transform_buffer.Get(), 0);
         context->Unmap(m_d3d11_htop_transform_buffer.Get(), 0);
@@ -401,7 +305,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         );
         context->DrawIndexedInstanced(
             m_d3d11_hemisphere_top.IndexCount,
-            i, 0, 0, 0
+            m_capsule_count, 0, 0, 0
         );
 
         // Bottom Hemisphere
@@ -418,7 +322,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         );
         context->DrawIndexedInstanced(
             m_d3d11_hemisphere_bottom.IndexCount,
-            i, 0, 0, 0
+            m_capsule_count, 0, 0, 0
         );
 
         // Cylinder
@@ -435,7 +339,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         );
         context->DrawIndexedInstanced(
             m_d3d11_cylinder.IndexCount,
-            i, 0, 0, 0
+            m_capsule_count, 0, 0, 0
         );
     }
 
@@ -463,13 +367,14 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         HandleResult(context->Map(m_d3d11_line_vertex_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
         auto data = (LineVertex*)msr.pData;
 
-        i = 0;
-        for (const auto& line : m_lines) {
-            data[i++] = {
+        for (u32 i = 0; i < m_line_count; i++) {
+            const auto& line = m_lines[i];
+
+            data[i * 2] = LineVertex{
                 .Position = { line.line.p0.x, line.line.p0.y, line.line.p0.z, 1.0f },
                 .Color = { line.color.r, line.color.g, line.color.b, line.color.a }
             };
-            data[i++] = {
+            data[i * 2 + 1] = LineVertex{
                 .Position = { line.line.p1.x, line.line.p1.y, line.line.p1.z, 1.0f },
                 .Color = { line.color.r, line.color.g, line.color.b, line.color.a }
             };
@@ -487,11 +392,6 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
     }
 
     m_release_primitives();
-
-    //m_spheres.clear();
-    //m_cubes.clear();
-    //m_capsules.clear();
-    //m_lines.clear();
 }
 
 void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap_chain, ID3D12CommandQueue* command_queue) {
@@ -585,32 +485,16 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
     m_d3d12_command_list->SetGraphicsRootConstantBufferView(0, m_d3d12_viewproj_buffer->GetGPUVirtualAddress());
 
     // Common variables
-    int i = 0;
     std::array<D3D12_VERTEX_BUFFER_VIEW, 2> views{};
 
     // Spheres ------------------------------
     if (m_sphere_count != 0) {
         // Build Instance Data
-        const D3D12_RANGE range{
-            0,
-            sizeof(Instance) * std::min<u32>((u32)m_sphere_count, MAX_INSTANCES)
-        };
+        const D3D12_RANGE range{ 0, sizeof(Instance) * m_sphere_count };
         Instance* data = nullptr;
         HandleResult(m_d3d12_transform_buffer->Map(0, &range, (void**)&data));
 
-        for (const auto& sphere : m_spheres) {
-            const XMMATRIX scale = XMMatrixScaling(sphere.sphere.r, sphere.sphere.r, sphere.sphere.r);
-            const XMMATRIX translation = XMMatrixTranslation(sphere.sphere.pos.x, sphere.sphere.pos.y, sphere.sphere.pos.z);
-
-            data[i++] = {
-                .Transform = XMMatrixTranspose(scale * translation),
-                .Color = { sphere.color.r, sphere.color.g, sphere.color.b, sphere.color.a }
-            };
-
-            if (i >= MAX_INSTANCES) {
-                break;
-            }
-        }
+        prepare_sphere_data(data);
 
         m_d3d12_transform_buffer->Unmap(0, nullptr);
 
@@ -622,34 +506,18 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
         m_d3d12_command_list->IASetVertexBuffers(0, (u32)views.size(), views.data());
         m_d3d12_command_list->DrawIndexedInstanced(
             m_d3d12_sphere.IndexCount,
-            i, 0, 0, 0
+            m_sphere_count, 0, 0, 0
         );
     }
 
     // OBBs ---------------------------------
     if (m_cube_count != 0) {
         // Build Instance Data
-        i = 0;
-        const D3D12_RANGE range{
-            0,
-            sizeof(Instance) * std::min<u32>((u32)m_cube_count, MAX_INSTANCES)
-        };
+        const D3D12_RANGE range{ 0, sizeof(Instance) * m_cube_count };
         Instance* data = nullptr;
         HandleResult(m_d3d12_transform_buffer->Map(0, &range, (void**)&data));
 
-        for (const auto& cube : m_cubes) {
-            const XMMATRIX scale = XMMatrixScaling(cube.obb.extent.x, cube.obb.extent.y, cube.obb.extent.z);
-            const XMMATRIX translation_rotation{ cube.obb.coord.ptr() };
-
-            data[i++] = {
-                .Transform = XMMatrixTranspose(scale * translation_rotation),
-                .Color = { cube.color.r, cube.color.g, cube.color.b, cube.color.a }
-            };
-
-            if (i >= MAX_INSTANCES) {
-                break;
-            }
-        }
+        prepare_cube_data(data);
 
         m_d3d12_transform_buffer->Unmap(0, nullptr);
 
@@ -661,7 +529,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
         m_d3d12_command_list->IASetVertexBuffers(0, (u32)views.size(), views.data());
         m_d3d12_command_list->DrawIndexedInstanced(
             m_d3d12_cube.IndexCount,
-            i, 0, 0, 0
+            m_cube_count, 0, 0, 0
         );
     }
 
@@ -689,15 +557,13 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
             Instance* data = nullptr;
             HandleResult(m_d3d12_transform_buffer->Map(0, &range, (void**)&data));
 
-            for (const auto& draw_call : group) {
-                data[i++] = {
+            for (u32 i = 0; i < group_size; i++) {
+                const auto& draw_call = group[i];
+
+                data[i] = {
                     .Transform = XMMatrixTranspose(XMMATRIX{ draw_call.Transform.ptr() }),
                     .Color = { draw_call.Color.r, draw_call.Color.g, draw_call.Color.b, draw_call.Color.a }
                 };
-
-                if (i >= MAX_INSTANCES) {
-                    break;
-                }
             }
 
             m_d3d12_transform_buffer->Unmap(0, nullptr);
@@ -710,7 +576,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
             m_d3d12_command_list->IASetVertexBuffers(0, (u32)views.size(), views.data());
             m_d3d12_command_list->DrawIndexedInstanced(
                 mesh.IndexCount,
-                i, 0, 0, 0
+                group_size, 0, 0, 0
             );
         }
     }
@@ -718,11 +584,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
     // Capsules -----------------------------
     if (m_capsule_count != 0) {
         // Build Instance Data
-        i = 0;
-        const D3D12_RANGE range{
-            0,
-            sizeof(Instance) * std::min<u32>((u32)m_capsule_count, MAX_INSTANCES)
-        };
+        const D3D12_RANGE range{ 0, sizeof(Instance) * m_capsule_count };
         Instance* data = nullptr;
         Instance* data_htop = nullptr;
         Instance* data_hbottom = nullptr;
@@ -730,75 +592,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
         HandleResult(m_d3d12_htop_transform_buffer->Map(0, &range, (void**)&data_htop));
         HandleResult(m_d3d12_hbottom_transform_buffer->Map(0, &range, (void**)&data_hbottom));
 
-        for (const auto& capsule : m_capsules) {
-            // Translation
-            XMVECTOR p0{ capsule.capsule.p0.x, capsule.capsule.p0.y, capsule.capsule.p0.z, 1.0f };
-            XMVECTOR p1{ capsule.capsule.p1.x, capsule.capsule.p1.y, capsule.capsule.p1.z, 1.0f };
-            if (XMVectorGetY(p0) > XMVectorGetY(p1)) {
-                std::swap(p0, p1);
-            }
-
-            const XMMATRIX translation_htop = XMMatrixTranslationFromVector(p1);
-            const XMMATRIX translation_hbottom = XMMatrixTranslationFromVector(p0);
-            const XMMATRIX translation_cylinder = XMMatrixTranslationFromVector((p0 + p1) * 0.5f);
-
-            // Rotation
-            // if (ez := {0,1,0}) == (ev := P2-P1/norm(P2-P1)) -> R = Id
-            // if (ez := {0,1,0}) == (ev := P1-P2/norm(P2-P1)) -> R = Id (but swap which cap you use for each end)
-            // else
-            // v = ez x ev
-            // s = norm(ev)
-            // c = ez . ev
-            // R = Id + [v]x + [v]^2x 1/(1+c)
-            XMMATRIX rotation = XMMatrixIdentity();
-            XMVECTOR ez = XMVectorSet(0, 1, 0, 0); // Y-up coordinate system
-            XMVECTOR ev = XMVector3Normalize(XMVectorSubtract(p1, p0));
-
-            // Check if ev is parallel or anti-parallel to ez
-            if (XMVector3Equal(ev, ez) || XMVector3Equal(ev, XMVectorNegate(ez))) {
-                // No rotation needed
-                rotation = XMMatrixIdentity();
-            } else {
-                // Compute the rotation matrix
-                const XMVECTOR v = XMVector3Cross(ez, ev);
-                const float c = XMVectorGetX(XMVector3Dot(ez, ev));
-
-                const XMMATRIX vx = { 0, XMVectorGetZ(v), XMVectorGetY(v), 0,
-                                      -XMVectorGetZ(v), 0, XMVectorGetX(v), 0,
-                                      -XMVectorGetY(v), -XMVectorGetX(v), 0, 0,
-                                      0, 0, 0, 0 };
-
-                const XMMATRIX vx2 = XMMatrixMultiply(vx, vx);
-
-                rotation = XMMatrixAdd(XMMatrixAdd(XMMatrixIdentity(), vx), vx2 * (1.0f / (1.0f + c)));
-            }
-
-            // Scale
-            const XMMATRIX scale_hemisphere = XMMatrixScaling(capsule.capsule.r, capsule.capsule.r, capsule.capsule.r);
-            const XMMATRIX scale_cylinder = XMMatrixScaling(
-                capsule.capsule.r,
-                XMVectorGetX(XMVector3Length(p1 - p0)) * 0.5f,
-                capsule.capsule.r
-            );
-
-            data[i] = {
-                .Transform = XMMatrixTranspose(scale_cylinder * rotation * translation_cylinder),
-                .Color = { capsule.color.r, capsule.color.g, capsule.color.b, capsule.color.a }
-            };
-            data_htop[i] = {
-                .Transform = XMMatrixTranspose(scale_hemisphere * rotation * translation_htop),
-                .Color = { capsule.color.r, capsule.color.g, capsule.color.b, capsule.color.a }
-            };
-            data_hbottom[i] = {
-                .Transform = XMMatrixTranspose(scale_hemisphere * rotation * translation_hbottom),
-                .Color = { capsule.color.r, capsule.color.g, capsule.color.b, capsule.color.a }
-            };
-
-            i += 1;
-            if (i >= MAX_INSTANCES) {
-                break;
-            }
-        }
+        prepare_capsule_data(data, data_htop, data_hbottom);
 
         m_d3d12_transform_buffer->Unmap(0, nullptr);
         m_d3d12_htop_transform_buffer->Unmap(0, nullptr);
@@ -812,7 +606,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
         m_d3d12_command_list->IASetVertexBuffers(0, (u32)views.size(), views.data());
         m_d3d12_command_list->DrawIndexedInstanced(
             m_d3d12_hemisphere_top.IndexCount,
-            i, 0, 0, 0
+            m_capsule_count, 0, 0, 0
         );
 
         // Bottom Hemisphere
@@ -823,7 +617,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
         m_d3d12_command_list->IASetVertexBuffers(0, (u32)views.size(), views.data());
         m_d3d12_command_list->DrawIndexedInstanced(
             m_d3d12_hemisphere_bottom.IndexCount,
-            i, 0, 0, 0
+            m_capsule_count, 0, 0, 0
         );
 
         // Cylinder
@@ -834,7 +628,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
         m_d3d12_command_list->IASetVertexBuffers(0, (u32)views.size(), views.data());
         m_d3d12_command_list->DrawIndexedInstanced(
             m_d3d12_cylinder.IndexCount,
-            i, 0, 0, 0
+            m_capsule_count, 0, 0, 0
         );
     }
 
@@ -856,21 +650,18 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
         m_d3d12_command_list->SetGraphicsRootConstantBufferView(1, m_d3d12_line_params_buffer->GetGPUVirtualAddress());
 
         // Set up line vertex buffer
-        const D3D12_RANGE range{
-            0,
-            sizeof(LineVertex) * m_line_count * 2
-        };
-
+        const D3D12_RANGE range{ 0, sizeof(LineVertex) * m_line_count * 2 };
         LineVertex* data = nullptr;
         HandleResult(m_d3d12_line_vertex_buffer->Map(0, &range, (void**)&data));
 
-        i = 0;
-        for (const auto& line : m_lines) {
-            data[i++] = LineVertex{
+        for (u32 i = 0; i < m_line_count; i++) {
+            const auto& line = m_lines[i];
+
+            data[i * 2] = LineVertex{
                 .Position = { line.line.p0.x, line.line.p0.y, line.line.p0.z, 1.0f },
                 .Color = { line.color.r, line.color.g, line.color.b, line.color.a }
             };
-            data[i++] = LineVertex{
+            data[i * 2 + 1] = LineVertex{
                 .Position = { line.line.p1.x, line.line.p1.y, line.line.p1.z, 1.0f },
                 .Color = { line.color.r, line.color.g, line.color.b, line.color.a }
             };
@@ -896,11 +687,111 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
     command_queue->ExecuteCommandLists(1, CommandListCast(m_d3d12_command_list.GetAddressOf()));
 
     m_release_primitives();
+}
 
-    //m_spheres.clear();
-    //m_cubes.clear();
-    //m_capsules.clear();
-    //m_lines.clear();
+void PrimitiveRenderingModule::prepare_sphere_data(Instance* data) {
+    using namespace DirectX;
+
+    for (u32 i = 0; i < m_sphere_count; i++) {
+        const auto& sphere = m_spheres[i];
+
+        const XMMATRIX scale = XMMatrixScaling(sphere.sphere.r, sphere.sphere.r, sphere.sphere.r);
+        const XMMATRIX translation = XMMatrixTranslation(sphere.sphere.pos.x, sphere.sphere.pos.y, sphere.sphere.pos.z);
+
+        data[i] = {
+            .Transform = XMMatrixTranspose(scale * translation),
+            .Color = { sphere.color.r, sphere.color.g, sphere.color.b, sphere.color.a }
+        };
+    }
+}
+
+void PrimitiveRenderingModule::prepare_cube_data(Instance* data) {
+    using namespace DirectX;
+
+    for (u32 i = 0; i < m_cube_count; i++) {
+        const auto& cube = m_cubes[i];
+
+        const XMMATRIX scale = XMMatrixScaling(cube.obb.extent.x, cube.obb.extent.y, cube.obb.extent.z);
+        const XMMATRIX translation_rotation{ cube.obb.coord.ptr() };
+
+        data[i] = {
+            .Transform = XMMatrixTranspose(scale * translation_rotation),
+            .Color = { cube.color.r, cube.color.g, cube.color.b, cube.color.a }
+        };
+    }
+}
+
+void PrimitiveRenderingModule::prepare_capsule_data(Instance* data, Instance* data_htop, Instance* data_hbottom) {
+    using namespace DirectX;
+
+    for (u32 i = 0; i < m_capsule_count; i++) {
+        const auto& capsule = m_capsules[i];
+
+        // Translation
+        XMVECTOR p0{ capsule.capsule.p0.x, capsule.capsule.p0.y, capsule.capsule.p0.z, 1.0f };
+        XMVECTOR p1{ capsule.capsule.p1.x, capsule.capsule.p1.y, capsule.capsule.p1.z, 1.0f };
+        if (XMVectorGetY(p0) > XMVectorGetY(p1)) {
+            std::swap(p0, p1);
+        }
+
+        const XMMATRIX translation_htop = XMMatrixTranslationFromVector(p1);
+        const XMMATRIX translation_hbottom = XMMatrixTranslationFromVector(p0);
+        const XMMATRIX translation_cylinder = XMMatrixTranslationFromVector((p0 + p1) * 0.5f);
+
+        // Rotation
+        // if (ez := {0,1,0}) == (ev := P2-P1/norm(P2-P1)) -> R = Id
+        // if (ez := {0,1,0}) == (ev := P1-P2/norm(P2-P1)) -> R = Id (but swap which cap you use for each end)
+        // else
+        // v = ez x ev
+        // s = norm(ev)
+        // c = ez . ev
+        // R = Id + [v]x + [v]^2x 1/(1+c)
+        XMMATRIX rotation = XMMatrixIdentity();
+        XMVECTOR ez = XMVectorSet(0, 1, 0, 0); // Y-up coordinate system
+        XMVECTOR ev = XMVector3Normalize(XMVectorSubtract(p1, p0));
+
+        // Check if ev is parallel or anti-parallel to ez
+        if (XMVector3Equal(ev, ez) || XMVector3Equal(ev, XMVectorNegate(ez))) {
+            // No rotation needed
+            rotation = XMMatrixIdentity();
+        } else {
+            // Compute the rotation matrix
+            const XMVECTOR v = XMVector3Cross(ez, ev);
+            const float c = XMVectorGetX(XMVector3Dot(ez, ev));
+
+            const XMMATRIX vx = {
+                0,                XMVectorGetZ(v), XMVectorGetY(v), 0,
+               -XMVectorGetZ(v),  0,               XMVectorGetX(v), 0,
+               -XMVectorGetY(v), -XMVectorGetX(v), 0,               0,
+                0,                0,               0,               0
+            };
+
+            const XMMATRIX vx2 = XMMatrixMultiply(vx, vx);
+
+            rotation = XMMatrixAdd(XMMatrixAdd(XMMatrixIdentity(), vx), vx2 * (1.0f / (1.0f + c)));
+        }
+
+        // Scale
+        const XMMATRIX scale_hemisphere = XMMatrixScaling(capsule.capsule.r, capsule.capsule.r, capsule.capsule.r);
+        const XMMATRIX scale_cylinder = XMMatrixScaling(
+            capsule.capsule.r,
+            XMVectorGetX(XMVector3Length(p1 - p0)) * 0.5f,
+            capsule.capsule.r
+        );
+
+        data[i] = {
+            .Transform = XMMatrixTranspose(scale_cylinder * rotation * translation_cylinder),
+            .Color = { capsule.color.r, capsule.color.g, capsule.color.b, capsule.color.a }
+        };
+        data_htop[i] = {
+            .Transform = XMMatrixTranspose(scale_hemisphere * rotation * translation_htop),
+            .Color = { capsule.color.r, capsule.color.g, capsule.color.b, capsule.color.a }
+        };
+        data_hbottom[i] = {
+            .Transform = XMMatrixTranspose(scale_hemisphere * rotation * translation_hbottom),
+            .Color = { capsule.color.r, capsule.color.g, capsule.color.b, capsule.color.a }
+        };
+    }
 }
 
 void PrimitiveRenderingModule::late_init_d3d11(D3DModule* d3dmodule) {

@@ -60,6 +60,8 @@ private:
     };
     using MeshHandle = u64;
 
+    bool m_is_initialized = false;
+
     void late_init_d3d11(D3DModule* d3dmodule);
     void late_init_d3d12(D3DModule* d3dmodule, IDXGISwapChain* swap_chain);
     void create_frame_contexts(D3DModule* d3dmodule, IDXGISwapChain3* sc3);
@@ -138,12 +140,15 @@ private:
     u32 m_capsule_count = 0;
     u32 m_line_count = 0;
 
-    bool m_is_initialized = false;
     float m_line_thickness = 3.0f;
     bool m_draw_primitives_as_lines = true;
 
     MeshHandle m_next_mesh_handle = 1;
     std::vector<std::pair<MeshHandle, CpuMesh>> m_queued_meshes{};
+
+    void prepare_sphere_data(Instance* data);
+    void prepare_cube_data(Instance* data);
+    void prepare_capsule_data(Instance* data, Instance* data_htop, Instance* data_hbottom);
 
     #pragma region D3D11
 
@@ -212,4 +217,3 @@ private:
 
     #pragma endregion
 };
-

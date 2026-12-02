@@ -481,10 +481,9 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         constexpr u32 offset = 0;
         context->IASetVertexBuffers(0, 1, m_d3d11_line_vertex_buffer.GetAddressOf(), &stride, &offset);
 
-        context->DrawInstanced(
-            2,
-            (u32)m_line_count, 0, 0
-        );
+        for (u32 i = 0; i < m_line_count; i++) {
+            context->DrawInstanced(2, 1, i * 2, 0);
+        }
     }
 
     m_release_primitives();
@@ -879,14 +878,12 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
 
         m_d3d12_line_vertex_buffer->Unmap(0, nullptr);
 
-        views[0] = m_d3d12_line_vertex_buffer_view;
-
         m_d3d12_command_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_LINELIST);
-        m_d3d12_command_list->IASetVertexBuffers(0, 1, views.data());
-        m_d3d12_command_list->DrawInstanced(
-            2,
-            (u32)m_line_count, 0, 0
-        );
+        m_d3d12_command_list->IASetVertexBuffers(0, 1, &m_d3d12_line_vertex_buffer_view);
+
+        for (u32 i = 0; i < m_line_count; i++) {
+            m_d3d12_command_list->DrawInstanced(2, 1, i * 2, 0);
+        }
     }
 
     // Close command list

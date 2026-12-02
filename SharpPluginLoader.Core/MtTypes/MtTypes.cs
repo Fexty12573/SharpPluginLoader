@@ -325,26 +325,20 @@ namespace SharpPluginLoader.Core.MtTypes
         public static implicit operator uint(MtColor color) => color.Rgba;
         public static explicit operator MtColor(Vector4 color) => new()
         {
-            R = (byte)(color.X * 255), 
-            G = (byte)(color.Y * 255), 
-            B = (byte)(color.Z * 255), 
-            A = (byte)(color.W * 255)
+            R = (byte)MathF.Round(color.X * 255.0f),
+            G = (byte)MathF.Round(color.Y * 255.0f),
+            B = (byte)MathF.Round(color.Z * 255.0f),
+            A = (byte)MathF.Round(color.W * 255.0f)
         };
         public static explicit operator Vector4(MtColor color) => new()
         {
-            X = color.R / 255.0f, 
-            Y = color.G / 255.0f, 
-            Z = color.B / 255.0f, 
+            X = color.R / 255.0f,
+            Y = color.G / 255.0f,
+            Z = color.B / 255.0f,
             W = color.A / 255.0f
         };
 
-        public Vector4 ToVector4() => new() { X = R / 255.0f, Y = G / 255.0f, Z = B / 255.0f, W = A / 255.0f };
-        public static MtColor FromVector4(Vector4 color) => new()
-        {
-            R = (byte)(color.X * 255), 
-            G = (byte)(color.Y * 255), 
-            B = (byte)(color.Z * 255), 
-            A = (byte)(color.W * 255)
-        };
+        public Vector4 ToVector4() => (Vector4)this;
+        public static MtColor FromVector4(Vector4 color) => (MtColor)color;
     }
 }

@@ -6,7 +6,7 @@
 /// <param name="handle">The handle</param>
 /// <remarks>
 /// You should not create instances of this struct yourself. Handles can be retrieved via
-/// <see cref="Primitives.SupplyCustomMesh"/>.
+/// <see cref="Primitives.SupplyCustomMesh(string)"/>.
 /// </remarks>
 public readonly struct MeshHandle(nuint handle) : IEquatable<MeshHandle>
 {

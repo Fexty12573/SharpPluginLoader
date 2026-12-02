@@ -118,11 +118,11 @@ private:
     static constexpr u32 MAX_LINES = 2048;
 
     void(*m_retrieve_primitives)(
-        primitives::Sphere** spheres, size_t* sphere_count,
-        primitives::OBB** cubes, size_t* cube_count,
-        primitives::Capsule** capsules, size_t* capsule_count,
-        primitives::Line** lines, size_t* line_count,
-        MeshDrawCall** mesh_draw_calls, size_t* mesh_draw_call_count) = nullptr;
+        primitives::Sphere** spheres, u32* sphere_count,
+        primitives::OBB** cubes, u32* cube_count,
+        primitives::Capsule** capsules, u32* capsule_count,
+        primitives::Line** lines, u32* line_count,
+        MeshDrawCall** mesh_draw_calls, u32* mesh_draw_call_count) = nullptr;
     void(*m_release_primitives)() = nullptr;
     void*(*m_get_singleton)(const char* name) = nullptr;
     sMhCamera* m_camera = nullptr;
@@ -133,14 +133,10 @@ private:
     std::span<primitives::Line> m_lines;
     std::span<MeshDrawCall> m_mesh_draw_calls;
 
-    size_t m_sphere_count = 0;
-    size_t m_cube_count = 0;
-    size_t m_capsule_count = 0;
-    size_t m_line_count = 0;
-
-    std::array<Instance, MAX_INSTANCES> m_instances{};
-    std::array<Instance, MAX_INSTANCES> m_instances_hemisphere_top{};
-    std::array<Instance, MAX_INSTANCES> m_instances_hemisphere_bottom{};
+    u32 m_sphere_count = 0;
+    u32 m_cube_count = 0;
+    u32 m_capsule_count = 0;
+    u32 m_line_count = 0;
 
     bool m_is_initialized = false;
     float m_line_thickness = 3.0f;

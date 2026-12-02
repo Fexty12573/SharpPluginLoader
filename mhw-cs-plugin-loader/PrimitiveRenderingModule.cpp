@@ -96,7 +96,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
     primitives::Capsule* capsules = nullptr;
     primitives::Line* lines = nullptr;
     MeshDrawCall* draw_calls = nullptr;
-    size_t draw_call_count = 0;
+    u32 draw_call_count = 0;
 
     m_retrieve_primitives(
         &spheres, &m_sphere_count,
@@ -111,6 +111,11 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
     m_capsules = std::span(capsules, m_capsule_count);
     m_lines = std::span(lines, m_line_count);
     m_mesh_draw_calls = std::span(draw_calls, draw_call_count);
+
+    m_sphere_count = std::min<u32>(m_sphere_count, MAX_INSTANCES);
+    m_cube_count = std::min<u32>(m_cube_count, MAX_INSTANCES);
+    m_capsule_count = std::min<u32>(m_capsule_count, MAX_INSTANCES);
+    m_line_count = std::min<u32>(m_line_count, MAX_LINES);
 
     if (m_sphere_count == 0 &&
         m_cube_count == 0 &&
@@ -157,7 +162,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         sizeof(Instance)
     };
     constexpr std::array<u32, 2> offsets = { 0, 0 };
-    std::array<ID3D11Buffer*, 2> buffers{
+    std::array<ID3D11Buffer*, 2> buffers = {
         nullptr,
         m_d3d11_transform_buffer.Get()
     };
@@ -261,7 +266,8 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
 
             const auto& mesh = mesh_iter->second;
 
-            i = 0;
+            u32 group_size = std::min<u32>((u32)group.size(), MAX_INSTANCES);
+
             HandleResult(context->Map(m_d3d11_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
             auto data = (Instance*)msr.pData;
 
@@ -494,7 +500,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
     primitives::Capsule* capsules = nullptr;
     primitives::Line* lines = nullptr;
     MeshDrawCall* draw_calls = nullptr;
-    size_t draw_call_count = 0;
+    u32 draw_call_count = 0;
 
     m_retrieve_primitives(
         &spheres, &m_sphere_count,
@@ -509,6 +515,11 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
     m_capsules = std::span(capsules, m_capsule_count);
     m_lines = std::span(lines, m_line_count);
     m_mesh_draw_calls = std::span(draw_calls, draw_call_count);
+
+    m_sphere_count = std::min<u32>(m_sphere_count, MAX_INSTANCES);
+    m_cube_count = std::min<u32>(m_cube_count, MAX_INSTANCES);
+    m_capsule_count = std::min<u32>(m_capsule_count, MAX_INSTANCES);
+    m_line_count = std::min<u32>(m_line_count, MAX_LINES);
 
     if (m_sphere_count == 0 &&
         m_cube_count == 0 &&
@@ -670,11 +681,9 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
 
             const auto& mesh = mesh_iter->second;
 
-            i = 0;
-            const D3D12_RANGE range{
-                0,
-                sizeof(Instance) * std::min<u32>((u32)group.size(), MAX_INSTANCES)
-            };
+            u32 group_size = std::min<u32>((u32)group.size(), MAX_INSTANCES);
+
+            const D3D12_RANGE range{ 0, sizeof(Instance) * group_size };
             Instance* data = nullptr;
             HandleResult(m_d3d12_transform_buffer->Map(0, &range, (void**)&data));
 

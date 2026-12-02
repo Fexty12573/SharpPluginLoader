@@ -308,11 +308,10 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         // Build Instance Data
         i = 0;
         HandleResult(context->Map(m_d3d11_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
-        HandleResult(context->Map(m_d3d11_htop_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
-        HandleResult(context->Map(m_d3d11_hbottom_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
-
         auto data = (Instance*)msr.pData;
+        HandleResult(context->Map(m_d3d11_htop_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
         auto data_htop = (Instance*)msr.pData;
+        HandleResult(context->Map(m_d3d11_hbottom_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
         auto data_hbottom = (Instance*)msr.pData;
 
         for (const auto& capsule : m_capsules) {
@@ -383,6 +382,10 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
                 break;
             }
         }
+
+        context->Unmap(m_d3d11_transform_buffer.Get(), 0);
+        context->Unmap(m_d3d11_htop_transform_buffer.Get(), 0);
+        context->Unmap(m_d3d11_hbottom_transform_buffer.Get(), 0);
 
         // Top Hemisphere
         context->IASetIndexBuffer(m_d3d11_hemisphere_top.IndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);

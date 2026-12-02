@@ -140,7 +140,7 @@ private:
     u32 m_capsule_count = 0;
     u32 m_line_count = 0;
 
-    float m_line_thickness = 3.0f;
+    float m_line_thickness = 1.0f;
     bool m_draw_primitives_as_lines = true;
 
     MeshHandle m_next_mesh_handle = 1;

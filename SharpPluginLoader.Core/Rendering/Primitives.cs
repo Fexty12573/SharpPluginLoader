@@ -24,7 +24,7 @@ public static class Primitives
     {
         var sphere = new MtSphere { Center = position, Radius = radius };
         var color4 = (Vector4)color;
-        var index = Interlocked.Increment(ref _sphereIndex) - 1;
+        var index = IncrementIndex(ref _sphereIndex);
         Spheres[index] = new ColoredSphere { Sphere = sphere, Color = color4 };
     }
 
@@ -38,7 +38,7 @@ public static class Primitives
     public static void RenderSphere(Vector3 position, float radius, Vector4 color)
     {
         var sphere = new MtSphere { Center = position, Radius = radius };
-        var index = Interlocked.Increment(ref _sphereIndex) - 1;
+        var index = IncrementIndex(ref _sphereIndex);
         Spheres[index] = new ColoredSphere { Sphere = sphere, Color = color };
     }
 
@@ -51,7 +51,7 @@ public static class Primitives
     public static void RenderSphere(MtSphere sphere, MtColor color)
     {
         var color4 = (Vector4)color;
-        var index = Interlocked.Increment(ref _sphereIndex) - 1;
+        var index = IncrementIndex(ref _sphereIndex);
         Spheres[index] = new ColoredSphere { Sphere = sphere, Color = color4 };
     }
 
@@ -63,7 +63,7 @@ public static class Primitives
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void RenderSphere(MtSphere sphere, Vector4 color)
     {
-        var index = Interlocked.Increment(ref _sphereIndex) - 1;
+        var index = IncrementIndex(ref _sphereIndex);
         Spheres[index] = new ColoredSphere { Sphere = sphere, Color = color };
     }
 
@@ -77,7 +77,7 @@ public static class Primitives
     public static void RenderObb(MtObb obb, MtColor color)
     {
         var color4 = (Vector4)color;
-        var index = Interlocked.Increment(ref _obbIndex) - 1;
+        var index = IncrementIndex(ref _obbIndex);
         Obbs[index] = new ColoredObb { Obb = obb, Color = color4 };
     }
 
@@ -89,7 +89,7 @@ public static class Primitives
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void RenderObb(MtObb obb, Vector4 color)
     {
-        var index = Interlocked.Increment(ref _obbIndex) - 1;
+        var index = IncrementIndex(ref _obbIndex);
         Obbs[index] = new ColoredObb { Obb = obb, Color = color };
     }
 
@@ -103,7 +103,7 @@ public static class Primitives
     public static void RenderCapsule(MtCapsule capsule, MtColor color)
     {
         var color4 = (Vector4)color;
-        var index = Interlocked.Increment(ref _capsuleIndex) - 1;
+        var index = IncrementIndex(ref _capsuleIndex);
         Capsules[index] = new ColoredCapsule { Capsule = capsule, Color = color4 };
     }
 
@@ -115,7 +115,7 @@ public static class Primitives
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void RenderCapsule(MtCapsule capsule, Vector4 color)
     {
-        var index = Interlocked.Increment(ref _capsuleIndex) - 1;
+        var index = IncrementIndex(ref _capsuleIndex);
         Capsules[index] = new ColoredCapsule { Capsule = capsule, Color = color };
     }
 
@@ -130,7 +130,7 @@ public static class Primitives
     {
         var line = new MtLineSegment { Point1 = start, Point2 = end };
         var color4 = (Vector4)color;
-        var index = Interlocked.Increment(ref _lineIndex) - 1;
+        var index = IncrementIndex(ref _lineIndex);
         Lines[index] = new ColoredLine { Line = line, Color = color4 };
     }
 
@@ -139,7 +139,7 @@ public static class Primitives
     public static void RenderLine(Vector3 start, Vector3 end, Vector4 color)
     {
         var line = new MtLineSegment { Point1 = start, Point2 = end };
-        var index = Interlocked.Increment(ref _lineIndex) - 1;
+        var index = IncrementIndex(ref _lineIndex);
         Lines[index] = new ColoredLine { Line = line, Color = color };
     }
 
@@ -151,7 +151,7 @@ public static class Primitives
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void RenderLine(MtLineSegment line, MtColor color)
     {
-        var index = Interlocked.Increment(ref _lineIndex) - 1;
+        var index = IncrementIndex(ref _lineIndex);
         Lines[index] = new ColoredLine { Line = line, Color = color.ToVector4() };
     }
 
@@ -159,20 +159,20 @@ public static class Primitives
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void RenderLine(MtLineSegment line, Vector4 color)
     {
-        var index = Interlocked.Increment(ref _lineIndex) - 1;
+        var index = IncrementIndex(ref _lineIndex);
         Lines[index] = new ColoredLine { Line = line, Color = color };
     }
 
     /// <summary>
     /// Renders a given mesh with the given transform and color.
     /// </summary>
-    /// <param name="mesh">The mesh to render. Must have been previously registered via <see cref="SupplyCustomMesh"/>.</param>
+    /// <param name="mesh">The mesh to render. Must have been previously registered via <see cref="SupplyCustomMesh(string)"/>.</param>
     /// <param name="transform">The transform of the mesh</param>
     /// <param name="color">The color of the mesh</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void RenderMesh(MeshHandle mesh, Matrix4x4 transform, MtColor color)
     {
-        var index = Interlocked.Increment(ref _meshIndex) - 1;
+        var index = IncrementIndex(ref _meshIndex);
         Meshes[index] = new ColoredMesh { Transform = transform, Color = color.ToVector4(), Mesh = mesh };
     }
 
@@ -180,7 +180,7 @@ public static class Primitives
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void RenderMesh(MeshHandle mesh, Matrix4x4 transform, Vector4 color)
     {
-        var index = Interlocked.Increment(ref _meshIndex) - 1;
+        var index = IncrementIndex(ref _meshIndex);
         Meshes[index] = new ColoredMesh { Transform = transform, Color = color, Mesh = mesh };
     }
 
@@ -222,13 +222,18 @@ public static class Primitives
         }
     }
 
+    private static int IncrementIndex(ref int index)
+    {
+        return Interlocked.Increment(ref index) - 1;
+    }
+
     [UnmanagedCallersOnly]
     private static unsafe void RetrievePrimitives(
-        ColoredSphere** outSpheres, long* sphereCount,
-        ColoredObb** outObbs, long* obbCount,
-        ColoredCapsule** outCapsules, long* capsuleCount,
-        ColoredLine** outLines, long* lineCount,
-        ColoredMesh** outMeshes, long* meshCount)
+        ColoredSphere** outSpheres, uint* sphereCount,
+        ColoredObb** outObbs, uint* obbCount,
+        ColoredCapsule** outCapsules, uint* capsuleCount,
+        ColoredLine** outLines, uint* lineCount,
+        ColoredMesh** outMeshes, uint* meshCount)
     {
         *outSpheres = Spheres.Pointer;
         *outObbs = Obbs.Pointer;
@@ -236,11 +241,11 @@ public static class Primitives
         *outLines = Lines.Pointer;
         *outMeshes = Meshes.Pointer;
 
-        *sphereCount = _sphereIndex;
-        *obbCount = _obbIndex;
-        *capsuleCount = _capsuleIndex;
-        *lineCount = _lineIndex;
-        *meshCount = _meshIndex;
+        *sphereCount = (uint)_sphereIndex;
+        *obbCount = (uint)_obbIndex;
+        *capsuleCount = (uint)_capsuleIndex;
+        *lineCount = (uint)_lineIndex;
+        *meshCount = (uint)_meshIndex;
     }
 
     [UnmanagedCallersOnly]

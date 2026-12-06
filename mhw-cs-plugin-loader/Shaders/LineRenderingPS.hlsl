@@ -1,4 +1,3 @@
-
 struct PSInput
 {
     float4 Position : SV_POSITION;
@@ -7,5 +6,5 @@ struct PSInput
 
 float4 main(PSInput input) : SV_TARGET
 {
-	return input.Color;
+    return input.Color;
 }

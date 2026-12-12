@@ -102,6 +102,8 @@ void D3DModule::shutdown() {
 }
 
 void D3DModule::common_initialize(const uintptr_t render_singleton) {
+    m_render_singelton = render_singleton;
+
     const uintptr_t callIsD3D12 = PatternScanner::find_first(
         Pattern::from_string("05 7D 14 00 4C 8B 8D D8 08 00 00 84 C0 0F B6 85 F0 08 00 00")
     );
@@ -486,6 +488,7 @@ HRESULT D3DModule::d3d12_present_hook(IDXGISwapChain* swap_chain, UINT sync_inte
             if (!self->m_texture_manager) {
                 self->m_texture_manager = std::make_unique<TextureManager>(
                     self->m_d3d12_device,
+                    self->m_render_singelton,
                     self->m_d3d12_command_queue,
                     self->m_d3d12_srv_heap
                 );

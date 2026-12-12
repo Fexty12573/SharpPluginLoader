@@ -26,7 +26,7 @@ class TextureManager {
 
 public:
     explicit TextureManager(ID3D11Device* device, const ComPtr<ID3D11DeviceContext>& context);
-    explicit TextureManager(ID3D12Device* device, ID3D12CommandQueue* cmd_queue, const ComPtr<ID3D12DescriptorHeap>& heap);
+    explicit TextureManager(ID3D12Device* device, uintptr_t render_singleton, ID3D12CommandQueue* cmd_queue, const ComPtr<ID3D12DescriptorHeap>& heap);
 
     TextureHandle register_texture(void* texture, void* srv_from_game);
     TextureHandle load_texture(std::string_view path, u32* out_width, u32* out_height);
@@ -52,9 +52,13 @@ private:
 
     D3D12_GPU_DESCRIPTOR_HANDLE get_gpu_descriptor_handle(TextureEntry& entry, const D3D12_RESOURCE_DESC& desc);
 
+    void flush_pending_copies() const;
+    u64 (*record_pending_copies)(uintptr_t, bool);
+
 private:
     bool m_is_d3d12;
     bool m_supports_type_cast = false;
+    uintptr_t m_render_singelton = 0;
     ID3D11Device* m_device11 = nullptr;
     ID3D12Device* m_device12 = nullptr;
     ComPtr<ID3D11DeviceContext> m_context11 = nullptr;

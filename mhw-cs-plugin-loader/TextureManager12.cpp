@@ -70,7 +70,39 @@ TextureManager::ComPtr<ID3D12Resource> TextureManager::load_texture12(std::strin
     return nullptr;
 }
 
+static void wait_on_fence_value(ID3D12Fence* fence, u64 v) {
+    HANDLE event = CreateEvent(nullptr, FALSE, FALSE, nullptr);
+    HandleResult(fence->SetEventOnCompletion(v, event));
+    WaitForSingleObject(event, INFINITE);
+    CloseHandle(event);
+}
+
+void TextureManager::flush_pending_copies() const {
+    uintptr_t renderer = *(uintptr_t*)(m_render_singelton + 0x78);
+    ID3D12GraphicsCommandList* copy_command_list = *(ID3D12GraphicsCommandList**)(renderer + 0x1148);
+    ID3D12CommandQueue* copy_command_queue = *(ID3D12CommandQueue**)(renderer + 0x1128);
+    ID3D12Fence* copy_fence = *(ID3D12Fence**)(renderer + 0x1158);
+
+    CRITICAL_SECTION cs = *(CRITICAL_SECTION*)(renderer + 0x11A8);
+    EnterCriticalSection(&cs);
+    // copy_command_list is Reset() at the top of record_pending_copies().
+    u64 v = record_pending_copies(renderer, false);
+    LeaveCriticalSection(&cs);
+
+    if (v) {
+        HandleResult(copy_command_list->Close());
+
+        copy_command_queue->ExecuteCommandLists(1, CommandListCast(&copy_command_list));
+        HandleResult(copy_command_queue->Signal(copy_fence, v));
+
+        HandleResult(m_command_queue12->Wait(copy_fence, v));
+        wait_on_fence_value(copy_fence, v);
+    }
+}
+
 TextureManager::ComPtr<ID3D12Resource> TextureManager::copy_texture12(const ComPtr<ID3D12Resource>& src, const D3D12_RESOURCE_DESC& desc) const {
+    flush_pending_copies();
+
     D3D12_HEAP_PROPERTIES heap_properties = {
         .Type = D3D12_HEAP_TYPE_DEFAULT,
         .CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
@@ -125,10 +157,7 @@ TextureManager::ComPtr<ID3D12Resource> TextureManager::copy_texture12(const ComP
     m_command_queue12->ExecuteCommandLists(1, CommandListCast(command_list.GetAddressOf()));
     HandleResult(m_command_queue12->Signal(fence.Get(), 1));
 
-    HANDLE event = CreateEvent(nullptr, FALSE, FALSE, nullptr);
-    fence->SetEventOnCompletion(1, event);
-    WaitForSingleObject(event, INFINITE);
-    CloseHandle(event);
+    wait_on_fence_value(fence.Get(), 1);
 
     return texture;
 }

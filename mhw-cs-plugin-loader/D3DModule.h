@@ -150,6 +150,8 @@ private:
 
     #pragma endregion
 
+    uintptr_t m_render_singelton = 0;
+
     IDXGISwapChain* m_swap_chain = nullptr;
 
     HWND m_game_window = nullptr;

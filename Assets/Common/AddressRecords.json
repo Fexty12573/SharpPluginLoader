@@ -440,6 +440,11 @@
         "Offset": 9
     },
     {
+        "Name": "D3DRender12:RecordPendingCopies",
+        "Pattern": "88 54 24 10 55 57 41 55 48 8D 6C 24 A0 48 81 EC 60 01 00 00 4C 8B 81 80 11 00 00",
+        "Offset": 0
+    },
+    {
         "Name": "D3DRender12:SwapChainPresentCall",
         "Pattern": "FF 50 40 C6 83 D9 10 00 00 01 85 C0 75 1A 41 FF C4 44 8D 78 01",
         "Offset": 0

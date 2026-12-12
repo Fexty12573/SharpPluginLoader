@@ -23,6 +23,15 @@ public:
     void initialize(CoreClr* coreclr) override;
     void shutdown() override;
 
+    D3D12_RESOURCE_STATES get_resource_state(ID3D12Resource* resource) {
+        std::lock_guard lock(m_resource_lock);
+        auto state = m_resource_state_map.find(resource);
+        if (state == m_resource_state_map.end()) {
+            return (D3D12_RESOURCE_STATES)-1;
+        }
+        return state->second;
+    }
+
 private:
     void common_initialize(const uintptr_t render_singleton);
     void initialize_for_d3d12(const uintptr_t renderer);
@@ -32,6 +41,8 @@ private:
     bool common_initialize_imgui(IDXGISwapChain* swap_chain, DXGI_SWAP_CHAIN_DESC* desc, bool d3d12);
     void d3d12_initialize_imgui(IDXGISwapChain* swap_chain);
     void d3d11_initialize_imgui(IDXGISwapChain* swap_chain);
+
+    void initialize_resource_tracking(ID3D12Device* device);
 
     void d3d12_deinitialize_imgui();
     void d3d11_deinitialize_imgui();
@@ -45,11 +56,19 @@ private:
     static HRESULT d3d12_present_hook(IDXGISwapChain* swap_chain, UINT sync_interval, UINT flags);
     void d3d12_present_hook_core(IDXGISwapChain* swap_chain, const std::shared_ptr<PrimitiveRenderingModule>& prm);
     static UINT64 d3d12_signal_hook(ID3D12CommandQueue* command_queue, ID3D12Fence* fence, UINT64 value);
+
+    static HRESULT d3d12_create_committed_resource_hook(ID3D12Device* device, const D3D12_HEAP_PROPERTIES* heap_properties, D3D12_HEAP_FLAGS heap_flags, const D3D12_RESOURCE_DESC* desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE* optimized_clear_value, REFIID riid, void** resource);
+    static HRESULT d3d12_create_placed_resource_hook(ID3D12Device* device, ID3D12Heap* heap, UINT64 heap_offset, const D3D12_RESOURCE_DESC* desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE* optimized_clear_value, REFIID riid, void** resource);
+    static HRESULT d3d12_create_reserved_resource_hook(ID3D12Device* device, const D3D12_RESOURCE_DESC* desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE* optimized_clear_value, REFIID riid, void** resource);
+    static void d3d12_resource_barrier_hook(ID3D12GraphicsCommandList* command_list, UINT num_barriers, const D3D12_RESOURCE_BARRIER* barriers);
+    static ULONG d3d12_resource_release_hook(IUnknown* object);
+
     static HRESULT d3d12_create_graphics_pipeline_state_hook(ID3D12Device* device, const D3D12_GRAPHICS_PIPELINE_STATE_DESC* desc, REFIID riid, void** pipeline_state);
     static HRESULT d3d12_create_compute_pipeline_state_hook(ID3D12Device* device, const D3D12_COMPUTE_PIPELINE_STATE_DESC* desc, REFIID riid, void** pipeline_state);
 
     static HRESULT d3d11_present_hook(IDXGISwapChain* swap_chain, UINT sync_interval, UINT flags);
     void d3d11_present_hook_core(IDXGISwapChain* swap_chain, const std::shared_ptr<PrimitiveRenderingModule>& prm) const;
+
     static HRESULT d3d11_create_vertex_shader_hook(ID3D11Device* device, const void* shader_bytecode, SIZE_T bytecode_length, ID3D11ClassLinkage* class_linkage, ID3D11VertexShader** vertex_shader);
     static HRESULT d3d11_create_pixel_shader_hook(ID3D11Device* device, const void* shader_bytecode, SIZE_T bytecode_length, ID3D11ClassLinkage* class_linkage, ID3D11PixelShader** pixel_shader);
     static HRESULT d3d11_create_compute_shader_hook(ID3D11Device* device, const void* shader_bytecode, SIZE_T bytecode_length, ID3D11ClassLinkage* class_linkage, ID3D11ComputeShader** compute_shader);
@@ -99,14 +118,24 @@ private:
     safetyhook::MidHook m_create_renderer_hook;
 
     safetyhook::InlineHook m_d3d_present_hook;
-    safetyhook::InlineHook m_d3d_resize_buffers_hook;
     safetyhook::InlineHook m_d3d_signal_hook;
+
+    safetyhook::InlineHook m_d3d_create_committed_resource_hook;
+    safetyhook::InlineHook m_d3d_create_placed_resource_hook;
+    safetyhook::InlineHook m_d3d_create_reserved_resource_hook;
+    safetyhook::InlineHook m_d3d_resource_barrier_hook;
+    safetyhook::InlineHook m_d3d_resource_release_hook;
 
     safetyhook::InlineHook m_d3d_create_graphics_pipeline_hook;
     safetyhook::InlineHook m_d3d_create_compute_pipeline_hook;
     safetyhook::InlineHook m_d3d_create_vertex_shader_hook;
     safetyhook::InlineHook m_d3d_create_pixel_shader_hook;
     safetyhook::InlineHook m_d3d_create_compute_shader_hook;
+
+    safetyhook::InlineHook m_d3d_resize_buffers_hook;
+
+    std::mutex m_resource_lock;
+    std::unordered_map<ID3D12Resource*, D3D12_RESOURCE_STATES> m_resource_state_map;
 
     std::unique_ptr<TextureManager> m_texture_manager;
 

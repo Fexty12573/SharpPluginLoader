@@ -1,5 +1,7 @@
 #include "TextureManager.h"
 #include "HResultHandler.h"
+#include "NativePluginFramework.h"
+#include "D3DModule.h"
 
 #include <filesystem>
 
@@ -103,6 +105,12 @@ void TextureManager::flush_pending_copies() const {
 TextureManager::ComPtr<ID3D12Resource> TextureManager::copy_texture12(const ComPtr<ID3D12Resource>& src, const D3D12_RESOURCE_DESC& desc) const {
     flush_pending_copies();
 
+    const auto d3dmodule = NativePluginFramework::get_module<D3DModule>();
+    D3D12_RESOURCE_STATES src_state = d3dmodule->get_resource_state(src.Get());
+    if (src_state == (D3D12_RESOURCE_STATES)-1) {
+        return nullptr;
+    }
+
     D3D12_HEAP_PROPERTIES heap_properties = {
         .Type = D3D12_HEAP_TYPE_DEFAULT,
         .CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
@@ -137,9 +145,27 @@ TextureManager::ComPtr<ID3D12Resource> TextureManager::copy_texture12(const ComP
         IID_PPV_ARGS(command_list.GetAddressOf())
     ));
 
+    D3D12_RESOURCE_BARRIER barriers[2];
+
+    barriers[0] = D3D12_RESOURCE_BARRIER{
+        .Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+        .Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE,
+        .Transition = {
+            .pResource = src.Get(),
+            .Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+            .StateBefore = src_state,
+            .StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE
+        }
+    };
+
+    command_list->ResourceBarrier(1, barriers);
+
     command_list->CopyResource(texture.Get(), src.Get());
 
-    D3D12_RESOURCE_BARRIER barrier = {
+    barriers[0].Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE;
+    barriers[0].Transition.StateAfter = src_state;
+
+    barriers[1] = D3D12_RESOURCE_BARRIER{
         .Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
         .Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE,
         .Transition = {
@@ -150,7 +176,7 @@ TextureManager::ComPtr<ID3D12Resource> TextureManager::copy_texture12(const ComP
         }
     };
 
-    command_list->ResourceBarrier(1, &barrier);
+    command_list->ResourceBarrier(2, barriers);
 
     HandleResult(command_list->Close());
 

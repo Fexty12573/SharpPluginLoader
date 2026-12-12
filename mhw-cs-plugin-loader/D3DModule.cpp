@@ -78,6 +78,14 @@ void D3DModule::initialize(CoreClr* coreclr) {
         L"GetSingletonNative"
     );
 
+    // MonsterHunterWorld.exe+23A4E24 - mov edx,0000C000
+    ID3D12Device* d3d12_device;
+    HandleResult(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&d3d12_device)));
+
+    initialize_resource_tracking(d3d12_device);
+
+    d3d12_device->Release();
+
     const auto render_assignment = (void*)NativePluginFramework::get_repository_address("sMhRender:Assignment");
     m_create_renderer_hook = safetyhook::create_mid(render_assignment, [](safetyhook::Context& ctx) {
         const auto self = NativePluginFramework::get_module<D3DModule>();
@@ -150,12 +158,14 @@ void D3DModule::initialize_for_d3d12(const uintptr_t renderer) {
     const auto present = swap_chain_vft[8];
     const auto resize_buffers = swap_chain_vft[13];
     const auto signal = cmd_queue_vft[14];
+
     const auto create_graphics_pipeline_state = device_vft[10];
     const auto create_compute_pipeline_state = device_vft[11];
 
     m_d3d_present_hook = safetyhook::create_inline(present, d3d12_present_hook);
     m_d3d_resize_buffers_hook = safetyhook::create_inline(resize_buffers, d3d_resize_buffers_hook);
     m_d3d_signal_hook = safetyhook::create_inline(signal, d3d12_signal_hook);
+
     m_d3d_create_graphics_pipeline_hook = safetyhook::create_inline(create_graphics_pipeline_state, d3d12_create_graphics_pipeline_state_hook);
     m_d3d_create_compute_pipeline_hook = safetyhook::create_inline(create_compute_pipeline_state, d3d12_create_compute_pipeline_state_hook);
 }
@@ -172,12 +182,14 @@ void D3DModule::initialize_for_d3d11(const uintptr_t renderer) {
 
     const auto present = swap_chain_vft[8];
     const auto resize_buffers = swap_chain_vft[13];
+
     const auto create_vertex_shader = device_vft[12];
     const auto create_pixel_shader = device_vft[15];
     const auto create_compute_shader = device_vft[18];
 
     m_d3d_present_hook = safetyhook::create_inline(present, d3d11_present_hook);
     m_d3d_resize_buffers_hook = safetyhook::create_inline(resize_buffers, d3d_resize_buffers_hook);
+
     m_d3d_create_vertex_shader_hook = safetyhook::create_inline(create_vertex_shader, d3d11_create_vertex_shader_hook);
     m_d3d_create_pixel_shader_hook = safetyhook::create_inline(create_pixel_shader, d3d11_create_pixel_shader_hook);
     m_d3d_create_compute_shader_hook = safetyhook::create_inline(create_compute_shader, d3d11_create_compute_shader_hook);
@@ -222,6 +234,55 @@ void D3DModule::imgui_load_fonts() {
     m_core_resolve_custom_fonts();
 
     m_fonts_loaded = true;
+}
+
+void D3DModule::initialize_resource_tracking(ID3D12Device* device) {
+    const auto device_vft = *(void***)device;
+
+    const auto create_committed_resource = device_vft[27];
+    const auto create_placed_resource = device_vft[29];
+    const auto create_reserved_resource = device_vft[30];
+
+    ID3D12Resource *resource = nullptr;
+    auto heap_properties = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
+    auto resource_desc = CD3DX12_RESOURCE_DESC::Buffer(1);
+    HandleResult(device->CreateCommittedResource(
+        &heap_properties,
+        D3D12_HEAP_FLAG_NONE,
+        &resource_desc,
+        D3D12_RESOURCE_STATE_COPY_DEST,
+        nullptr,
+        IID_PPV_ARGS(&resource)
+    ));
+    const auto resource_vft = *(void***)resource;
+    const auto resource_release = resource_vft[2];
+    resource->Release();
+
+    ID3D12CommandAllocator* d3d12_command_allocator;
+    HandleResult(device->CreateCommandAllocator(
+        D3D12_COMMAND_LIST_TYPE_DIRECT,
+        IID_PPV_ARGS(&d3d12_command_allocator)
+    ));
+
+    ID3D12CommandList* d3d12_command_list;
+    HandleResult(device->CreateCommandList(
+        0,
+        D3D12_COMMAND_LIST_TYPE_DIRECT,
+        d3d12_command_allocator,
+        nullptr,
+        IID_PPV_ARGS(&d3d12_command_list)
+    ));
+
+    const auto cmd_list_vft = *(void***)d3d12_command_list;
+    const auto resource_barrier = cmd_list_vft[26];
+    d3d12_command_list->Release();
+    d3d12_command_allocator->Release();
+
+    m_d3d_create_committed_resource_hook = safetyhook::create_inline(create_committed_resource, d3d12_create_committed_resource_hook);
+    m_d3d_create_placed_resource_hook = safetyhook::create_inline(create_placed_resource, d3d12_create_placed_resource_hook);
+    m_d3d_create_reserved_resource_hook = safetyhook::create_inline(create_reserved_resource, d3d12_create_reserved_resource_hook);
+    m_d3d_resource_barrier_hook = safetyhook::create_inline(resource_barrier, d3d12_resource_barrier_hook);
+    m_d3d_resource_release_hook = safetyhook::create_inline(resource_release, d3d12_resource_release_hook);
 }
 
 bool D3DModule::common_initialize_imgui(IDXGISwapChain* swap_chain, DXGI_SWAP_CHAIN_DESC* desc, bool d3d12) {
@@ -329,6 +390,9 @@ void D3DModule::d3d12_initialize_imgui(IDXGISwapChain* swap_chain) {
     for (auto i = 0u; i < desc.BufferCount; ++i) {
         ComPtr<ID3D12Resource> back_buffer;
         HandleResult(swap_chain->GetBuffer(i, IID_PPV_ARGS(back_buffer.GetAddressOf())));
+
+        std::lock_guard lock(m_resource_lock);
+        m_resource_state_map[back_buffer.Get()] = D3D12_RESOURCE_STATE_COMMON;
 
         const auto buffer_desc = back_buffer->GetDesc();
         if (i == 0) {
@@ -574,6 +638,68 @@ UINT64 D3DModule::d3d12_signal_hook(ID3D12CommandQueue* command_queue, ID3D12Fen
     return self->m_d3d_signal_hook.call<UINT64>(command_queue, fence, value);
 }
 
+HRESULT D3DModule::d3d12_create_committed_resource_hook(ID3D12Device* device, const D3D12_HEAP_PROPERTIES* heap_properties, D3D12_HEAP_FLAGS heap_flags, const D3D12_RESOURCE_DESC* desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE* optimized_clear_value, REFIID riid, void** resource) {
+    const auto self = NativePluginFramework::get_module<D3DModule>();
+
+    HRESULT result = self->m_d3d_create_committed_resource_hook.call<HRESULT>(device, heap_properties, heap_flags, desc, initial_state, optimized_clear_value, riid, resource);
+
+    std::lock_guard lock(self->m_resource_lock);
+    self->m_resource_state_map[*(ID3D12Resource**)resource] = initial_state;
+
+    return result;
+}
+
+HRESULT D3DModule::d3d12_create_placed_resource_hook(ID3D12Device* device, ID3D12Heap* heap, UINT64 heap_offset, const D3D12_RESOURCE_DESC* desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE* optimized_clear_value, REFIID riid, void** resource) {
+    const auto self = NativePluginFramework::get_module<D3DModule>();
+
+    HRESULT result = self->m_d3d_create_placed_resource_hook.call<HRESULT>(device, heap, heap_offset, desc, initial_state, optimized_clear_value, riid, resource);
+
+    std::lock_guard lock(self->m_resource_lock);
+    self->m_resource_state_map[*(ID3D12Resource**)resource] = initial_state;
+
+    return result;
+}
+
+HRESULT D3DModule::d3d12_create_reserved_resource_hook(ID3D12Device* device, const D3D12_RESOURCE_DESC* desc, D3D12_RESOURCE_STATES initial_state, const D3D12_CLEAR_VALUE* optimized_clear_value, REFIID riid, void** resource) {
+    const auto self = NativePluginFramework::get_module<D3DModule>();
+
+    HRESULT result = self->m_d3d_create_reserved_resource_hook.call<HRESULT>(device, desc, initial_state, optimized_clear_value, riid, resource);
+
+    std::lock_guard lock(self->m_resource_lock);
+    self->m_resource_state_map[*(ID3D12Resource**)resource] = initial_state;
+
+    return result;
+}
+
+void D3DModule::d3d12_resource_barrier_hook(ID3D12GraphicsCommandList* command_list, UINT num_barriers, const D3D12_RESOURCE_BARRIER* barriers) {
+    const auto self = NativePluginFramework::get_module<D3DModule>();
+
+    self->m_d3d_resource_barrier_hook.call<void>(command_list, num_barriers, barriers);
+
+    std::lock_guard lock(self->m_resource_lock);
+    for (UINT i = 0; i < num_barriers; i++) {
+        D3D12_RESOURCE_BARRIER barrier = barriers[i];
+        if (barrier.Type == D3D12_RESOURCE_BARRIER_TYPE_TRANSITION) {
+            ID3D12Resource* resource = barrier.Transition.pResource;
+            if (!self->m_resource_state_map.contains(resource)) {
+                dlog::error("Untracked resource");
+                continue;
+            }
+            self->m_resource_state_map[resource] = barrier.Transition.StateAfter;
+        }
+    }
+}
+
+ULONG D3DModule::d3d12_resource_release_hook(IUnknown* object) {
+    const auto self = NativePluginFramework::get_module<D3DModule>();
+    ULONG ref_count = self->m_d3d_resource_release_hook.call<ULONG>(object);
+    if (ref_count == 0) {
+        std::lock_guard lock(self->m_resource_lock);
+        self->m_resource_state_map.erase((ID3D12Resource*)object);
+    }
+    return ref_count;
+}
+
 bool D3DModule::maybe_prepare_replacement_shader(ShaderReplacement& re, const char* target, D3D12_SHADER_BYTECODE* out, ID3DBlob** blob) {
     if (!re.Source) return false;
     switch (re.Type) {
@@ -751,6 +877,15 @@ HRESULT D3DModule::d3d11_create_compute_shader_hook(ID3D11Device* device, const 
 HRESULT D3DModule::d3d_resize_buffers_hook(IDXGISwapChain* swap_chain, UINT buffer_count, UINT w, UINT h, DXGI_FORMAT format, UINT flags) {
     const auto self = NativePluginFramework::get_module<D3DModule>();
     const auto prm = NativePluginFramework::get_module<PrimitiveRenderingModule>();
+
+    if (self->m_is_d3d12) {
+        std::lock_guard lock(self->m_resource_lock);
+        for (auto i = 0u; i < self->m_d3d12_buffer_count; ++i) {
+            ComPtr<ID3D12Resource> back_buffer;
+            swap_chain->GetBuffer(i, IID_PPV_ARGS(back_buffer.GetAddressOf()));
+            self->m_resource_state_map.erase(back_buffer.Get());
+        }
+    }
 
     if (swap_chain != self->m_swap_chain) {
         return self->m_d3d_resize_buffers_hook.call<HRESULT>(swap_chain, buffer_count, w, h, format, flags);

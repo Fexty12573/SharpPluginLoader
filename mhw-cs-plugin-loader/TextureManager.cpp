@@ -48,7 +48,11 @@ TextureHandle TextureManager::register_texture(void* texture, void *srv_from_gam
         }
 
         if (format_strip_srgb(desc.Format) && !m_supports_type_cast) {
-            entry.Texture12 = copy_texture12(resource, desc);
+            ComPtr<ID3D12Resource> clone = copy_texture12(resource, desc);
+            if (!clone) {
+                return nullptr;
+            }
+            entry.Texture12 = clone;
         } else {
             entry.Texture12 = resource;
         }

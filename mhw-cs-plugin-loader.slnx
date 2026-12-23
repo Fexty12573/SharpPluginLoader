@@ -20,6 +20,10 @@
       <BuildType Solution="MinSizeRel|*" Project="Debug" />
       <BuildType Solution="RelWithDebInfo|*" Project="Release" />
     </Project>
+    <Project Path="Examples/CustomWindows/CustomWindows.csproj">
+      <BuildType Solution="MinSizeRel|*" Project="Debug" />
+      <BuildType Solution="RelWithDebInfo|*" Project="Release" />
+    </Project>
     <Project Path="Examples/DtiHierarchyVisualizer/DtiHierarchyVisualizer.csproj">
       <BuildType Solution="MinSizeRel|*" Project="Debug" />
       <BuildType Solution="RelWithDebInfo|*" Project="Release" />

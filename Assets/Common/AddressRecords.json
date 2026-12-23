@@ -555,6 +555,21 @@
         "Offset": 0
     },
     {
+      "Name": "Gui:Ctor",
+      "Pattern": "48 8D 8F 70 04 00 00 48 89 07 E8 ? ? ? ? 33 F6 48 8D 8F 78 13 00 00",
+      "Offset": -30
+    },
+    {
+        "Name": "Gui:RegisterInput",
+        "Pattern": "48 83 EC 38 48 FF 81 70 13 00 00 4C 8B C9 48 8B 81 70 13 00 00",
+        "Offset": 0
+    },
+    {
+        "Name": "SteamController:BlockGameInput",
+        "Pattern": "44 8B CA 41 8B C0 48 69 D0 D0 08 00 00 48 03 D1 45 85 C9 75 ? 8B 82 58 0E 00 00",
+        "Offset": 0
+    },
+    {
         "Name": "Gui:FindInstance",
         "Pattern": "48 8B 81 90 02 00 00 48 8B DA 48 8B F1 48 85 C0 74 52 48 8B 80 A8 00 00 00",
         "Offset": -15

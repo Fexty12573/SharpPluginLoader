@@ -4,6 +4,7 @@ using System.Runtime.Loader;
 using SharpPluginLoader.Core.Configuration;
 using SharpPluginLoader.Core.Memory;
 using SharpPluginLoader.Core.Memory.Windows;
+using SharpPluginLoader.Core.UI;
 
 namespace SharpPluginLoader.Core
 {
@@ -30,6 +31,7 @@ namespace SharpPluginLoader.Core
 
             public void Dispose()
             {
+                CustomWindowManager.RemoveWindows(Context);
                 Plugin.Dispose();
                 if (NativePlugin != 0)
                     WinApi.FreeLibrary(NativePlugin);
@@ -523,6 +525,9 @@ namespace SharpPluginLoader.Core
                 {
                     context.Plugin.OnUpdate(deltaTime);
                 }
+
+                // This calls code of the plugins, so none can be unloaded in the meantime
+                CustomWindowManager.Update();
             }
         }
 

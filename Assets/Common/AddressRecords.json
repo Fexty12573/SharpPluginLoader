@@ -620,14 +620,19 @@
         "Offset": 0
     },
     {
-        "Name": "StartMenu:IsOptionVisible",
+        "Name": "StartMenu:HasNotification",
         "Pattern": "83 C2 FE 48 8B D9 83 FA 3A 77 6E",
         "Offset": -6
     },
     {
-        "Name": "StartMenu:IsOptionClickable",
-        "Pattern": "48 83 EC 20 48 63 DA 48 8B F9 83 FB 4B",
-        "Offset": -6
+      "Name": "StartMenu:IsOptionClickable",
+      "Pattern": "48 83 EC 20 48 63 DA 48 8B F9 83 FB 4B",
+      "Offset": -6
+    },
+    {
+      "Name": "StartMenu:IsOptionVisible",
+      "Pattern": "3C 01 74 1E 83 FB 33 77 2B 48 B9 00 90 27 00 00 00 08 00",
+      "Offset": -37
     },
     {
         "Name": "Gui:GetLanguageIdentifierFromId",

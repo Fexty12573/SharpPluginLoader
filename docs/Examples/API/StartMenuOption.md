@@ -21,6 +21,7 @@ public void OnLoad()
         },
         GetDesc = _ => "This is my custom option",
         IsClickable = () => Area.CurrentStage == Stage.SelianaHub,
+        HasNotification = () => Player.MainPlayer!.CurrentWeaponType == WeaponType.GreatSword,
         OnClick = _ =>
         {
             Gui.DisplayPopup("Something Happened");
@@ -48,7 +49,7 @@ IsClickable = () => Area.CurrentStage == Stage.SelianaHub,
 ```
 makes it so this entry can only be clicked when the player is in the Seliana Gathering Hub. `IsClickable` is of type `Action<bool>` and should return `true` if the entry should be clickable at the current moment in time. For example, you could gate this on a specific type of weapon being equipped.
 
-Similarly, there also exists an `IsVisible` property which, like `IsClickable`, should return `true` if the option should be visible at the current moment in time.
+Similarly, there are also `IsVisible` and `HasNotification`. The former should return true if the option should be visible at the given moment. The latter should return true if the option should have an exclamation mark displayed next to it.
 
 Next, you can add your option to either the in-quest menu, the hub menu, or both.
 ```cs

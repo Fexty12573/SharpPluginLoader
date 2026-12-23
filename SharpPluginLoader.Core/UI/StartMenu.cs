@@ -70,6 +70,17 @@ public static unsafe class StartMenu
             }
         );
 
+        _hasNotificationHook = Hook.Create<IsOptionXDelegate>(
+            AddressRepository.Get("StartMenu:HasNotification"),
+            (gui, id) =>
+            {
+                if (!Options.TryGetValue(id, out var opt))
+                    return _hasNotificationHook.Original(gui, id);
+
+                return opt.Notification ? True : False;
+            }
+        );
+
         _selectOptionHook = Hook.Create<SelectOptionDelegate>(
             AddressRepository.Get("StartMenu:SelectOption"),
             (gui, idx, obj) =>
@@ -248,8 +259,9 @@ public static unsafe class StartMenu
         { StartMenuPage.System, 6 },
     };
 
-    private static Hook<IsOptionXDelegate> _isOptionVisibleHook = null!;
     private static Hook<IsOptionXDelegate> _isOptionClickableHook = null!;
+    private static Hook<IsOptionXDelegate> _isOptionVisibleHook = null!;
+    private static Hook<IsOptionXDelegate> _hasNotificationHook = null!;
     private static Hook<SelectOptionDelegate> _selectOptionHook = null!;
     private static Hook<HoverOptionDelegate> _hoverOptionHook = null!;
 
@@ -307,6 +319,11 @@ public class StartMenuOption
     public Func<bool>? IsClickable { get; init; }
 
     /// <summary>
+    /// Returns true if the option should show an exclamation mark next to it. If null, the exclamation mark is never shown.
+    /// </summary>
+    public Func<bool>? HasNotification { get; init; }
+
+    /// <summary>
     /// The index at which to place the option. Can be null to just append to the existing options.
     ///
     /// Hidden options count too, so your option might not end up exactly where you imagine it
@@ -316,6 +333,7 @@ public class StartMenuOption
 
     internal bool Visible => IsVisible?.Invoke() ?? true;
     internal bool Clickable => IsClickable?.Invoke() ?? true;
+    internal bool Notification => Clickable && (HasNotification?.Invoke() ?? false);
 }
 
 /// <summary>

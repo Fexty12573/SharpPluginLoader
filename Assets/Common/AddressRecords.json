@@ -505,8 +505,78 @@
         "Offset": -10
     },
     {
+        "Name": "GuiInstance:SetPlay",
+        "Pattern": "48 85 C9 74 50 48 89 5C 24 08 57 48 83 EC 20 0F B6 FA 48 8B D9 E8 ? ? ? ? 44 8B 43 58",
+        "Offset": 0
+    },
+    {
+        "Name": "GuiAnimation:FindObject",
+        "Pattern": "41 B9 01 00 00 00 48 8B FA 44 0F B7 50 04",
+        "Offset": -17
+    },
+    {
+        "Name": "GuiButtonList:SetCursor",
+        "Pattern": "48 89 5C 24 08 57 48 83 EC 20 48 63 FA 48 8B D9 3B B9 D8 01 00 00",
+        "Offset": 0
+    },
+    {
+        "Name": "GuiObject:SetVisible",
+        "Pattern": "40 57 48 83 EC 20 0F B6 41 58 48 8B F9 24 01 3A C2 74 57",
+        "Offset": 0
+    },
+    {
+        "Name": "GuiObject:SetHidden",
+        "Pattern": "48 83 EC 28 44 8B 41 58 41 8B C0 C1 E8 1A 24 01 3A C2",
+        "Offset": 0
+    },
+    {
+        "Name": "GuiMessage:SetFontStyle",
+        "Pattern": "40 53 48 83 EC 20 48 8B D9 39 91 E8 00 00 00 74 3E",
+        "Offset": 0
+    },
+    {
+        "Name": "GuiTexture:SetTextureRect",
+        "Pattern": "40 53 48 83 EC 20 F3 0F 10 02 48 8B D9 0F 2E 81 5C 01 00 00",
+        "Offset": 0
+    },
+    {
+        "Name": "GuiMaterial:SetUv",
+        "Pattern": "F3 0F 10 02 0F 2E 81 E4 02 00 00 75 2A",
+        "Offset": 0
+    },
+    {
+        "Name": "GuiMaterial:SetUv2",
+        "Pattern": "F3 0F 10 02 0F 2E 81 F4 02 00 00 75 2A",
+        "Offset": 0
+    },
+    {
         "Name": "GuiObject:FormatText",
         "Pattern": "48 85 C9 74 34 48 85 D2 74 25 0F B6 02",
+        "Offset": 0
+    },
+    {
+        "Name": "Gui:FindInstance",
+        "Pattern": "48 8B 81 90 02 00 00 48 8B DA 48 8B F1 48 85 C0 74 52 48 8B 80 A8 00 00 00",
+        "Offset": -15
+    },
+    {
+        "Name": "Gui:FindFlow",
+        "Pattern": "48 8B 81 90 02 00 00 48 8B DA 48 85 C0 74 4F 48 8B 80 A8 00 00 00",
+        "Offset": -5
+    },
+    {
+        "Name": "Gui:SetLayer",
+        "Pattern": "8B 81 70 03 00 00 C1 E8 14 44 69 C2 E8 03 00 00 89 91 38 20 00 00",
+        "Offset": 0
+    },
+    {
+        "Name": "Gui:RequestOpen",
+        "Pattern": "48 89 5C 24 08 57 48 83 EC 20 83 89 98 22 00 00 10",
+        "Offset": 0
+    },
+    {
+        "Name": "Gui:RequestClose",
+        "Pattern": "44 8B 81 98 22 00 00 41 83 C8 20 41 8B C0 41 0F BA F0 07",
         "Offset": 0
     },
     {

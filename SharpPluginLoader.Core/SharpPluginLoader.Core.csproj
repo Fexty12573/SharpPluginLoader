@@ -142,4 +142,7 @@
 	<ItemGroup>
 		<NativeLibs Remove="EffectEmitter.cs" />
 	</ItemGroup>
+	<ItemGroup>
+	  <Folder Include="UI\Objects\" />
+	</ItemGroup>
 </Project>

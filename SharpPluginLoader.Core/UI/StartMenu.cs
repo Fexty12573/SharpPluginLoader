@@ -1,8 +1,7 @@
 ﻿
-using System.Runtime.InteropServices;
-using System.Text;
 using SharpPluginLoader.Core.Memory;
 using SharpPluginLoader.Core.Resources;
+using System.Runtime.InteropServices;
 
 namespace SharpPluginLoader.Core.UI;
 
@@ -24,6 +23,9 @@ public static unsafe class StartMenu
     {
         if (_optionsApplied)
             throw new InvalidOperationException("Cannot add start menu options after they have been applied");
+
+        if (option.Index is { } index)
+            ArgumentOutOfRangeException.ThrowIfNegative(index, nameof(option.Index));
 
         var id = Interlocked.Increment(ref _currentOptionId) - 1;
         Options[id] = option;
@@ -157,16 +159,13 @@ public static unsafe class StartMenu
         {
             var originalCount = PageOptionCounts[group.Key];
 
-            // +1 for the terminator option
-            // Intentionally not 'using' the NativeArray here because we want to keep the memory alive
-            var newOptions = NativeArray<MenuOption>.Create(originalCount + group.Count() + 1);
+            var menuOptions = new List<MenuOption>();
             for (var i = 0; i < originalCount; i++)
             {
-                newOptions[i] = _questPages[(int)group.Key].Options[i];
+                menuOptions.Add(_questPages[(int)group.Key].Options[i]);
             }
 
-            var optIndex = originalCount;
-            foreach (var (id, option) in group)
+            foreach (var (id, option) in group.OrderBy(kv => kv.Value.Index ?? int.MaxValue))
             {
                 var name = option.GetName(language);
                 var desc = option.GetDesc(language);
@@ -194,23 +193,32 @@ public static unsafe class StartMenu
                     messageCache[disa] = disaIdx;
                 }
 
-                newOptions[optIndex++] = new MenuOption
+                var index = Math.Min(option.Index ?? int.MaxValue, menuOptions.Count);
+                menuOptions.Insert(index, new MenuOption
                 {
                     ActionId = id,
                     NameKey = nameIdx,
                     DescKey = descIdx,
-                    DisabledDescKey = disaIdx,
-                };
+                    DisabledDescKey = disaIdx
+                });
             }
 
             // Add a terminator option to the end of the list
-            newOptions[^1] = new MenuOption
+            menuOptions.Add(new MenuOption
             {
                 ActionId = 0x4C,
                 NameKey = 0,
                 DescKey = 0,
                 DisabledDescKey = 0,
-            };
+            });
+
+            // +1 for the terminator option
+            // Intentionally not 'using' the NativeArray here because we want to keep the memory alive
+            var newOptions = NativeArray<MenuOption>.Create(originalCount + group.Count() + 1);
+            for (var i = 0; i < menuOptions.Count; i++)
+            {
+                newOptions[i] = menuOptions[i];
+            }
 
             MemoryUtil.WithRwx(pages.Address, pages.ByteSize, _ =>
             {
@@ -297,6 +305,14 @@ public class StartMenuOption
     /// Returns true if the option is clickable at the current time, false otherwise. If null, the option is always clickable
     /// </summary>
     public Func<bool>? IsClickable { get; init; }
+
+    /// <summary>
+    /// The index at which to place the option. Can be null to just append to the existing options.
+    ///
+    /// Hidden options count too, so your option might not end up exactly where you imagine it
+    /// depending on how many conditionally visible options there are.
+    /// </summary>
+    public int? Index { get; init; }
 
     internal bool Visible => IsVisible?.Invoke() ?? true;
     internal bool Clickable => IsClickable?.Invoke() ?? true;

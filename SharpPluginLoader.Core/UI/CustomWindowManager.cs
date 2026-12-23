@@ -44,6 +44,8 @@ internal static unsafe class CustomWindowManager
 
                 Detach(window);
             }
+
+            ClosedWindows.RemoveAll(window => AssemblyLoadContext.GetLoadContext(window.GetType().Assembly) == context);
         }
     }
 
@@ -51,6 +53,7 @@ internal static unsafe class CustomWindowManager
     {
         DeleteOrphanedWindows();
         RaiseInputEvents();
+        RaiseClosedEvents();
 
         CustomWindow[] windows;
         lock (Lock)
@@ -92,8 +95,37 @@ internal static unsafe class CustomWindowManager
         window.IsLoaded = false;
         window.LayoutLoaded = false;
         window.Window = null;
+        SetClosed(window);
 
         DisconnectInputs(window);
+    }
+
+    /// <summary>
+    /// Must be called with the lock held.
+    /// </summary>
+    private static void SetClosed(CustomWindow window)
+    {
+        if (!window.Opened)
+            return;
+
+        window.Opened = false;
+        ClosedWindows.Add(window);
+    }
+
+    private static void RaiseClosedEvents()
+    {
+        CustomWindow[] windows;
+        lock (Lock)
+        {
+            if (ClosedWindows.Count == 0)
+                return;
+
+            windows = [.. ClosedWindows];
+            ClosedWindows.Clear();
+        }
+
+        foreach (var window in windows)
+            window.OnClosed();
     }
 
     private static void RaiseInputEvents()
@@ -106,14 +138,23 @@ internal static unsafe class CustomWindowManager
             if (!NativeInputs.TryGetValue(e.NativeInput, out var target))
                 continue;
 
-            if (!e.IsCancel)
+            var (window, input) = target;
+            switch (e.Type)
             {
-                target.Window.OnDecide(target.Input, e.Index);
-            }
-            else if (cancelled != target.Window) // Several instances can get the same key press
-            {
-                cancelled = target.Window;
-                target.Window.OnCancel(target.Input);
+                case InputEventType.Decide:
+                    window.OnDecide(input, e.Index);
+                    break;
+                case InputEventType.Cancel when cancelled != window: // Several instances can get the same key press
+                    cancelled = window;
+                    window.OnCancel(input);
+                    break;
+                case InputEventType.Action:
+                    window.OnAction(input, e.Slot, e.Index);
+                    break;
+                case InputEventType.CursorMoved:
+                    var control = (GuiButtonControl)input;
+                    window.OnCursorMoved(control, e.OldIndex, e.Index, control.GetButton(e.OldIndex), control.GetButton(e.Index));
+                    break;
             }
         }
     }
@@ -142,11 +183,22 @@ internal static unsafe class CustomWindowManager
         if (!window.IsLoaded || !window.OpenRequested)
             return;
 
+        // A window that is closing opens again once it is closed
+        if (native.Phase == WindowPhase.Out || window.Opened && (native.State & CloseRequested) != 0)
+            return;
+
         window.OpenRequested = false;
-        if (native.Phase is WindowPhase.In or WindowPhase.Main)
+        if (window.Opened || native.IsOpen)
             return;
 
         window.OnOpen();
+        window.Opened = true;
+
+        if (window.ButtonGuide is { } guide)
+            WindowGuides.SetButtonGuide(native, guide);
+        if (window.HelpText is { } text)
+            WindowGuides.SetHelpLine(native, window.HelpTextId, text);
+
         native.Open(window.OpenParent);
     }
 
@@ -169,6 +221,10 @@ internal static unsafe class CustomWindowManager
             input.GetRef<nint>(0x120) = input.Instance;
             input.GetRef<nint>(0x128) = (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnDecide;
             input.GetRef<nint>(0x130) = (nint)(delegate* unmanaged<nint, nint, nint, void>)&OnCancel;
+            input.GetRef<nint>(0x138) = (nint)(delegate* unmanaged<nint, int, int, nint, void>)&OnAction;
+
+            if (input is GuiButtonControl)
+                input.GetRef<nint>(0x210) = (nint)(delegate* unmanaged<nint, int, int, nint, nint, void>)&OnCursorMoved;
         }
     }
 
@@ -228,12 +284,14 @@ internal static unsafe class CustomWindowManager
             vtable[i] = MemoryUtil.Read<nint>(baseVTable + i * sizeof(nint));
 
         _baseSetResource = (delegate* unmanaged<nint, nint, void>)vtable[39];
+        _baseFinishClose = (delegate* unmanaged<nint, void>)vtable[87];
 
         vtable[0] = (nint)(delegate* unmanaged<nint, uint, nint>)&Destructor;
         vtable[39] = (nint)(delegate* unmanaged<nint, nint, void>)&SetResource;
         vtable[71] = (nint)(delegate* unmanaged<nint, nint>)&GetLayoutPath;
         vtable[74] = (nint)(delegate* unmanaged<nint, void>)&OnLayoutLoaded;
         vtable[76] = (nint)(delegate* unmanaged<nint, void>)&OnMove;
+        vtable[87] = (nint)(delegate* unmanaged<nint, void>)&FinishClose;
         _vtable = vtable;
     }
 
@@ -310,23 +368,57 @@ internal static unsafe class CustomWindowManager
     }
 
     [UnmanagedCallersOnly]
+    private static void FinishClose(nint instance)
+    {
+        _baseFinishClose(instance);
+        WindowGuides.Clear(instance);
+
+        lock (Lock)
+        {
+            if (NativeWindows.TryGetValue(instance, out var window))
+                SetClosed(window);
+        }
+    }
+
+    [UnmanagedCallersOnly]
     private static void OnDecide(nint input, nint index, nint button)
     {
         // Queue input events so callbacks can run on the main thread
-        InputEvents.Enqueue(new InputEvent(input, (int)index, false));
+        InputEvents.Enqueue(new InputEvent(InputEventType.Decide, input, (int)index));
     }
 
     [UnmanagedCallersOnly]
     private static void OnCancel(nint input, nint index, nint button)
     {
-        InputEvents.Enqueue(new InputEvent(input, (int)index, true));
+        InputEvents.Enqueue(new InputEvent(InputEventType.Cancel, input, (int)index));
     }
 
-    private readonly record struct InputEvent(nint NativeInput, int Index, bool IsCancel);
+    [UnmanagedCallersOnly]
+    private static void OnAction(nint input, int slot, int index, nint button)
+    {
+        InputEvents.Enqueue(new InputEvent(InputEventType.Action, input, index, Slot: slot));
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnCursorMoved(nint input, int oldIndex, int newIndex, nint oldButton, nint newButton)
+    {
+        InputEvents.Enqueue(new InputEvent(InputEventType.CursorMoved, input, newIndex, OldIndex: oldIndex));
+    }
+
+    private readonly record struct InputEvent(InputEventType Type, nint NativeInput, int Index, int Slot = 0, int OldIndex = 0);
+
+    private enum InputEventType
+    {
+        Decide,
+        Cancel,
+        Action,
+        CursorMoved
+    }
 
 
     private const int VTableSize = 93;
     private const int MaxInputs = 96;
+    private const uint CloseRequested = 0x20; // In Window.State, until the window starts closing
 
     // Same as what the game uses
     private const int UnitLine = 20;
@@ -337,12 +429,14 @@ internal static unsafe class CustomWindowManager
     private static readonly ConcurrentDictionary<nint, CustomWindow> NativeWindows = [];
     private static readonly ConcurrentDictionary<nint, nint> LayoutPaths = []; // Also has the orphaned windows
     private static readonly HashSet<nint> OrphanedWindows = []; // Their plugin was unloaded
+    private static readonly List<CustomWindow> ClosedWindows = []; // OnClosed is called during the next update
     private static readonly ConcurrentDictionary<nint, (CustomWindow Window, GuiInput Input)> NativeInputs = [];
     private static readonly ConcurrentQueue<InputEvent> InputEvents = [];
 
     private static NativeArray<nint> _vtable;
     private static delegate* unmanaged<nint, uint, nint> _baseDestructor;
     private static delegate* unmanaged<nint, nint, void> _baseSetResource;
+    private static delegate* unmanaged<nint, void> _baseFinishClose;
 
     private static readonly NativeFunction<nint, nint> Constructor = new(AddressRepository.Get("Gui:Ctor"));
     private static readonly NativeAction<nint, nint, int> RegisterInput = new(AddressRepository.Get("Gui:RegisterInput"));

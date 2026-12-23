@@ -12,9 +12,19 @@ public class ExampleWindow : CustomWindow
     private GuiMessage? _text;
     private int _timesOpened;
 
+    public ExampleWindow()
+    {
+        ButtonGuide = new ButtonGuide(
+            new(GuiAction.Confirm, "Select"),
+            new(GuiAction.Cancel, "Back"),
+            new(GuiAction.Triangle, "Reset counter")
+        ) { Width = 640f };
+    }
+
     protected override void OnLoad(Window window)
     {
         var list = window.FindInstance<GuiButtonList>("btnlist_main");
+        list?.SetAction(0, GuiAction.Triangle);
         Log.Info($"[CustomWindows] Loaded, the list has {list?.ButtonCount} buttons");
 
         var content = window.FindInstance<GuiAnimation>("a_window");
@@ -34,6 +44,11 @@ public class ExampleWindow : CustomWindow
         _text?.SetText($"Opened {++_timesOpened} time(s)");
     }
 
+    protected override void OnClosed()
+    {
+        Log.Info("[CustomWindows] Closed");
+    }
+
     protected override void OnCancel(GuiInput input)
     {
         Log.Info("[CustomWindows] Cancelled");
@@ -48,5 +63,21 @@ public class ExampleWindow : CustomWindow
             Close();
         else
             _text?.SetText($"You pressed button {index + 1}");
+    }
+
+    protected override void OnAction(GuiInput input, int slot, int index)
+    {
+        Log.Info($"[CustomWindows] Action {slot} on button {index + 1}");
+
+        _timesOpened = 0;
+        _text?.SetText("Counter was reset");
+    }
+
+    protected override void OnCursorMoved(GuiButtonControl input, int oldIndex, int newIndex,
+        GuiAnimation? oldButton, GuiAnimation? newButton)
+    {
+        Log.Info($"[CustomWindows] Cursor moved from button {oldIndex + 1} to {newIndex + 1}");
+
+        HelpText = newIndex == 2 ? "Closes the window." : $"Shows that you pressed button {newIndex + 1}.";
     }
 }

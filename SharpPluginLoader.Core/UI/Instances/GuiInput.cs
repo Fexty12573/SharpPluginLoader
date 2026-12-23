@@ -39,6 +39,24 @@ public class GuiInput : GuiNull
         }
     }
 
+    /// <summary>
+    /// Assigns an extra action to a button. See <see cref="CustomWindow.OnAction"/>.
+    /// </summary>
+    /// <param name="slot">The slot of the action, from 0 to 8.</param>
+    /// <param name="action">The button, or <see cref="GuiAction.None"/> to remove the action.</param>
+    /// <param name="repeat">Whether the action repeats while the button is held.</param>
+    public void SetAction(int slot, GuiAction action, bool repeat = false)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(slot);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(slot, 8);
+
+        Set(0xE0 + slot * sizeof(GuiAction), action);
+
+        ref var repeatFlags = ref GetRef<uint>(0x104);
+        if (repeat) repeatFlags |= 1u << slot;
+        else repeatFlags &= ~(1u << slot);
+    }
+
     private nint FindInputEntry()
     {
         var window = Get<nint>(0x80);

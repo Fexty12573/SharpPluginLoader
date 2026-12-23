@@ -51,6 +51,7 @@ public abstract class CustomWindow
         Info = GetType().GetCustomAttribute<CustomWindowAttribute>()
             ?? throw new InvalidOperationException($"{GetType().Name} is missing a [CustomWindow] attribute");
         PathPtr = Marshal.StringToCoTaskMemUTF8(Info.Path);
+        HelpTextId = WindowGuides.NewTextId();
     }
 
     /// <summary>
@@ -60,6 +61,37 @@ public abstract class CustomWindow
 
     public bool IsOpen => Window?.IsOpen ?? false;
     public bool HasFocus => IsOpen && Window!.HasFocus; // The game also gives it to closed windows
+
+    /// <summary>
+    /// The buttons that are shown while this window has the focus.
+    /// </summary>
+    public ButtonGuide? ButtonGuide
+    {
+        get;
+        set
+        {
+            field = value;
+            if (Opened && Window is { } window)
+                WindowGuides.SetButtonGuide(window, value);
+        }
+    }
+
+    /// <summary>
+    /// The help text that is shown at the bottom of the screen while this window has the focus.
+    /// </summary>
+    public string? HelpText
+    {
+        get;
+        set
+        {
+            if (field == value)
+                return;
+
+            field = value;
+            if (Opened && Window is { } window)
+                WindowGuides.SetHelpLine(window, HelpTextId, value);
+        }
+    }
 
     /// <inheritdoc cref="UI.Window.Open"/>
     /// <remarks>
@@ -87,6 +119,12 @@ public abstract class CustomWindow
     protected internal virtual void OnOpen() { }
 
     /// <summary>
+    /// Called when the window is closed and its closing animation is over. Also called when the game closes the window,
+    /// e.g. because the stage changes. In that case <see cref="Window"/> can already be null.
+    /// </summary>
+    protected internal virtual void OnClosed() { }
+
+    /// <summary>
     /// Called when the player confirms.
     /// </summary>
     /// <param name="input">The instance that had the input, e.g. a <see cref="GuiButtonList"/>.</param>
@@ -101,14 +139,40 @@ public abstract class CustomWindow
     /// <param name="input">The instance that had the input.</param>
     protected internal virtual void OnCancel(GuiInput input) => Close();
 
+    /// <summary>
+    /// Called when the player presses the button of an extra action.
+    /// </summary>
+    /// <param name="input">The instance that had the input.</param>
+    /// <param name="slot">The slot of the action, see <see cref="GuiInput.SetAction"/>.</param>
+    /// <param name="index"><inheritdoc cref="OnDecide" path="/param[@name='index']"/></param>
+    protected internal virtual void OnAction(GuiInput input, int slot, int index) { }
+
+    /// <summary>
+    /// Called when the cursor of a button list, grid, etc. moves to another button, also if that is because
+    /// <see cref="GuiButtonControl.SelectedIndex"/> was set. Both indices are the same if the cursor didn't actually move,
+    /// e.g. when it is put on the first button the first time the window opens. After that the cursor stays where it was
+    /// when the window was closed.
+    /// </summary>
+    /// <param name="input">The instance the cursor belongs to.</param>
+    /// <param name="oldIndex">The index of the button the cursor was on.</param>
+    /// <param name="newIndex">The index of the button the cursor is on now.</param>
+    /// <param name="oldButton">The button the cursor was on.</param>
+    /// <param name="newButton">The button the cursor is on now.</param>
+    protected internal virtual void OnCursorMoved(GuiButtonControl input, int oldIndex, int newIndex,
+        GuiAnimation? oldButton, GuiAnimation? newButton)
+    { }
+
 
     internal CustomWindowAttribute Info { get; }
 
     // The game reads the path through this pointer, so we keep it alive
     internal nint PathPtr { get; }
 
+    internal int HelpTextId { get; }
+
     internal Window? OpenParent;
     internal volatile bool OpenRequested;
     internal volatile bool LayoutLoaded; // Set by the game's threads, OnLoad is then called during the next update
+    internal volatile bool Opened; // From OnOpen until the game is done closing the window
     internal bool IsLoaded;
 }

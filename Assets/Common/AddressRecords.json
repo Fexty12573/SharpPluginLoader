@@ -565,6 +565,31 @@
         "Offset": 0
     },
     {
+        "Name": "Gui:SetButtonGuide",
+        "Pattern": "4C 8B DC 56 41 56 41 57 48 81 EC 40 02 00 00 48 8B 81 38 3E 01 00",
+        "Offset": 0
+    },
+    {
+        "Name": "Gui:ClearButtonGuide",
+        "Pattern": "48 89 6C 24 20 56 48 83 EC 20 48 8B 81 38 3E 01 00",
+        "Offset": 0
+    },
+    {
+        "Name": "Gui:ClearHelpLine",
+        "Pattern": "48 89 6C 24 20 56 48 83 EC 20 48 8B 81 50 3E 01 00",
+        "Offset": 0
+    },
+    {
+        "Name": "Gui:GetButtonIconFrame",
+        "Pattern": "40 53 48 83 EC 20 0F B6 DA 8B D1 8B C1 85 C9 74 57",
+        "Offset": 0
+    },
+    {
+        "Name": "Gui:GetMessage",
+        "Pattern": "81 FA 10 27 00 00 44 8D 82 F0 D8 FF FF B8 17 00 00 00",
+        "Offset": 0
+    },
+    {
         "Name": "SteamController:BlockGameInput",
         "Pattern": "44 8B CA 41 8B C0 48 69 D0 D0 08 00 00 48 03 D1 45 85 C9 75 ? 8B 82 58 0E 00 00",
         "Offset": 0

@@ -453,7 +453,7 @@ public static class WindowLayer
     /// <summary>
     /// uGUICommonTextOperation*
     /// </summary>
-    public const int ButtonGuide = 0x5E;
+    public const int HelpLine = 0x5E;
 
     /// <summary>
     /// uGUIHudTutorialParts

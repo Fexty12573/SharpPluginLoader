@@ -176,6 +176,7 @@ public static unsafe class StartMenu
                 menuOptions.Add(_questPages[(int)group.Key].Options[i]);
             }
 
+            var index = -1;
             foreach (var (id, option) in group.OrderBy(kv => kv.Value.Index ?? int.MaxValue))
             {
                 var name = option.GetName(language);
@@ -204,7 +205,7 @@ public static unsafe class StartMenu
                     messageCache[disa] = disaIdx;
                 }
 
-                var index = Math.Min(option.Index ?? int.MaxValue, menuOptions.Count);
+                index = Math.Clamp(option.Index ?? int.MaxValue, index + 1, menuOptions.Count);
                 menuOptions.Insert(index, new MenuOption
                 {
                     ActionId = id,

@@ -36,7 +36,12 @@ public class GuiButtonControl : GuiInput
     public unsafe int SelectedIndex
     {
         get => Get<int>(0x274);
-        set => SetCursorFunc.Invoke(Instance, value);
+        set
+        {
+            // The game calls the cursor callback even if the cursor doesn't move
+            if (value != SelectedIndex)
+                SetCursorFunc.Invoke(Instance, value);
+        }
     }
 
     /// <summary>

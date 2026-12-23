@@ -100,11 +100,7 @@ public abstract class CustomWindow
     public void Open(Window? parent = null) => CustomWindowManager.RequestOpen(this, parent);
 
     /// <inheritdoc cref="UI.Window.Close"/>
-    public void Close(bool playSound = true)
-    {
-        OpenRequested = false;
-        Window?.Close(playSound);
-    }
+    public void Close(bool playSound = true) => CustomWindowManager.RequestClose(this, playSound);
 
     /// <summary>
     /// Called when the layout was loaded, before the window opens. This happens again every time the native window is
@@ -173,6 +169,6 @@ public abstract class CustomWindow
     internal Window? OpenParent;
     internal volatile bool OpenRequested;
     internal volatile bool LayoutLoaded; // Set by the game's threads, OnLoad is then called during the next update
-    internal volatile bool Opened; // From OnOpen until the game is done closing the window
+    internal volatile bool Opened; // From before OnOpen until the game is done closing the window
     internal bool IsLoaded;
 }

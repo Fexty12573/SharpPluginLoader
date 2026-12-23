@@ -27,6 +27,32 @@ internal static unsafe class CustomWindowManager
     }
 
     /// <summary>
+    /// Closes a window, or stops it from opening if it hasn't started to yet.
+    /// </summary>
+    public static void RequestClose(CustomWindow window, bool playSound)
+    {
+        window.OpenRequested = false;
+        if (window.Window is not { } native)
+            return;
+
+        if (native.IsOpen)
+        {
+            native.Close(playSound);
+            return;
+        }
+
+        if (!window.Opened)
+            return;
+
+        // The game would drop a close request once the window starts to open
+        native.State &= ~NativeOpenRequest;
+        WindowGuides.Clear(native.Instance);
+
+        lock (Lock)
+            SetClosed(window);
+    }
+
+    /// <summary>
     /// Lets go of all windows of a plugin that is unloaded. Their native windows are deleted during the next
     /// <see cref="Update"/>, since plugins are not always unloaded on the main thread.
     /// </summary>
@@ -132,7 +158,8 @@ internal static unsafe class CustomWindowManager
     {
         CustomWindow? cancelled = null;
 
-        while (InputEvents.TryDequeue(out var e))
+        // Events that are caused by the handlers have to wait for the next update, else they could keep this going forever
+        for (var count = InputEvents.Count; count > 0 && InputEvents.TryDequeue(out var e); count--)
         {
             // The native instance can be gone by now
             if (!NativeInputs.TryGetValue(e.NativeInput, out var target))
@@ -184,15 +211,19 @@ internal static unsafe class CustomWindowManager
             return;
 
         // A window that is closing opens again once it is closed
-        if (native.Phase == WindowPhase.Out || window.Opened && (native.State & CloseRequested) != 0)
+        if (native.Phase == WindowPhase.Out || window.Opened && (native.State & NativeCloseRequest) != 0)
             return;
 
         window.OpenRequested = false;
         if (window.Opened || native.IsOpen)
             return;
 
-        window.OnOpen();
         window.Opened = true;
+        window.OnOpen();
+
+        // OnOpen can close the window again
+        if (!window.Opened)
+            return;
 
         if (window.ButtonGuide is { } guide)
             WindowGuides.SetButtonGuide(native, guide);
@@ -418,7 +449,10 @@ internal static unsafe class CustomWindowManager
 
     private const int VTableSize = 93;
     private const int MaxInputs = 96;
-    private const uint CloseRequested = 0x20; // In Window.State, until the window starts closing
+
+    // In Window.State, until the window starts to open or close
+    private const uint NativeOpenRequest = 0x10;
+    private const uint NativeCloseRequest = 0x20;
 
     // Same as what the game uses
     private const int UnitLine = 20;

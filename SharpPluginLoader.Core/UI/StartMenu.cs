@@ -128,7 +128,11 @@ public static unsafe class StartMenu
             return;
 
         var language = Gui.CurrentLanguage;
-        var langStr = LanguageIdentifiers[language];
+        if (!LanguageIdentifiers.TryGetValue(language, out var langStr))
+        {
+            Log.Warn($"Unrecognized language {(int)language}, falling back to english. Please report this to the developer.");
+            langStr = "eng";
+        }
 
         var dti = MtDti.Find("rGUIMessage");
         Ensure.NotNull(dti);

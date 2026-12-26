@@ -31,7 +31,7 @@ public:
     void render_line(const MtLineSegment& line, MtVector4 color);
 
     void render_primitives_for_d3d11(ID3D11DeviceContext* context);
-    void render_primitives_for_d3d12(IDXGISwapChain3* swap_chain, ID3D12CommandQueue* command_queue);
+    void render_primitives_for_d3d12(IDXGISwapChain3* swap_chain, ID3D12CommandQueue* command_queue, ID3D12GraphicsCommandList* command_list);
 
 private:
     template<typename T> using ComPtr = Microsoft::WRL::ComPtr<T>;
@@ -166,9 +166,8 @@ private:
     ComPtr<ID3D11PixelShader> m_d3d11_pixel_shader = nullptr;
     ComPtr<ID3D11InputLayout> m_d3d11_input_layout = nullptr;
     ComPtr<ID3D11RasterizerState> m_d3d11_rasterizer_state = nullptr;
+    ComPtr<ID3D11RasterizerState> m_d3d11_rasterizer_state_wireframe = nullptr;
     ComPtr<ID3D11DepthStencilState> m_d3d11_depth_stencil_state = nullptr;
-    ComPtr<ID3D11Texture2D> m_d3d11_depth_stencil_texture = nullptr;
-    ComPtr<ID3D11DepthStencilView> m_d3d11_depth_stencil_view = nullptr;
     ComPtr<ID3D11BlendState> m_d3d11_blend_state = nullptr;
 
     ComPtr<ID3D11Buffer> m_d3d11_line_vertex_buffer = nullptr;
@@ -191,24 +190,18 @@ private:
     ComPtr<ID3D12Resource> m_d3d12_htop_transform_buffer = nullptr;
     ComPtr<ID3D12Resource> m_d3d12_hbottom_transform_buffer = nullptr;
     ComPtr<ID3D12Resource> m_d3d12_viewproj_buffer = nullptr;
-    ComPtr<ID3D12Resource> m_d3d12_depth_stencil_texture = nullptr;
     ComPtr<ID3D12RootSignature> m_d3d12_root_signature = nullptr;
     ComPtr<ID3D12PipelineState> m_d3d12_pipeline_state = nullptr;
+    ComPtr<ID3D12PipelineState> m_d3d12_pipeline_state_wireframe = nullptr;
 
     ComPtr<ID3D12Resource> m_d3d12_line_vertex_buffer = nullptr;
     ComPtr<ID3D12Resource> m_d3d12_line_params_buffer = nullptr;
-    ComPtr<ID3D12CommandAllocator> m_d3d12_command_allocator = nullptr;
-    ComPtr<ID3D12GraphicsCommandList> m_d3d12_command_list = nullptr;
-    std::unique_ptr<FrameContext[]> m_d3d12_frame_contexts;
-    u32 m_d3d12_back_buffer_count = 0;
-    ComPtr<ID3D12DescriptorHeap> m_d3d12_rtv_heap = nullptr;
-    ComPtr<ID3D12DescriptorHeap> m_d3d12_dsv_heap = nullptr;
     ComPtr<ID3D12RootSignature> m_d3d12_line_root_signature = nullptr;
     ComPtr<ID3D12PipelineState> m_d3d12_line_pipeline_state = nullptr;
+    ComPtr<ID3D12PipelineState> m_d3d12_line_pipeline_state_wireframe = nullptr;
 
     D3D12_VIEWPORT m_d3d12_viewport{};
     D3D12_RECT m_d3d12_scissor_rect{};
-    D3D12_CPU_DESCRIPTOR_HANDLE m_d3d12_depth_stencil_view = { 0 };
     D3D12_VERTEX_BUFFER_VIEW m_d3d12_transform_buffer_view{};
     D3D12_VERTEX_BUFFER_VIEW m_d3d12_htop_transform_buffer_view{};
     D3D12_VERTEX_BUFFER_VIEW m_d3d12_hbottom_transform_buffer_view{};

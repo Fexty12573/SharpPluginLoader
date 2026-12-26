@@ -270,6 +270,25 @@ static ImGui_ImplDXGI_ColorSpace infer_imgui_color_space(DXGI_FORMAT back_buffer
     }
 }
 
+void D3DModule::d3d12_create_depth_view() {
+    uintptr_t in_game_depth = *(uintptr_t*)(get_cdraw() + 0x4F8);
+    in_game_depth = *(uintptr_t*)(in_game_depth + 0x58);
+    in_game_depth = *(uintptr_t*)(in_game_depth + 0xF0);
+    m_d3d12_depth_stencil_texture = *(ID3D12Resource**)(in_game_depth + 0x20);
+
+    D3D12_DEPTH_STENCIL_VIEW_DESC depth_desc{};
+    depth_desc.Format = DXGI_FORMAT_D32_FLOAT;
+    depth_desc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+    depth_desc.Flags = D3D12_DSV_FLAG_READ_ONLY_DEPTH;
+    depth_desc.Texture2D.MipSlice = 0;
+
+    m_d3d12_device->CreateDepthStencilView(
+        m_d3d12_depth_stencil_texture.Get(),
+        &depth_desc,
+        m_d3d12_depth_stencil_view
+    );
+}
+
 void D3DModule::d3d12_initialize_imgui(IDXGISwapChain* swap_chain) {
     DXGI_SWAP_CHAIN_DESC desc;
     common_initialize_imgui(swap_chain, &desc, true);
@@ -343,7 +362,7 @@ void D3DModule::d3d12_initialize_imgui(IDXGISwapChain* swap_chain) {
     }
 
     if (!m_d3d12_srv_heap) {
-        const D3D12_DESCRIPTOR_HEAP_DESC imgui_srv_heap_desc = {
+        const D3D12_DESCRIPTOR_HEAP_DESC srv_heap_desc = {
             .Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
             .NumDescriptors = D3D12_DESCRIPTOR_HEAP_SIZE,
             .Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
@@ -351,10 +370,28 @@ void D3DModule::d3d12_initialize_imgui(IDXGISwapChain* swap_chain) {
         };
 
         HandleResult(m_d3d12_device->CreateDescriptorHeap(
-            &imgui_srv_heap_desc,
+            &srv_heap_desc,
             IID_PPV_ARGS(m_d3d12_srv_heap.GetAddressOf())
         ));
     }
+
+    if (!m_d3d12_dsv_heap) {
+        const D3D12_DESCRIPTOR_HEAP_DESC dsv_heap_desc = {
+            .Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV,
+            .NumDescriptors = 1,
+            .Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
+            .NodeMask = 0
+        };
+
+        HandleResult(m_d3d12_device->CreateDescriptorHeap(
+            &dsv_heap_desc,
+            IID_PPV_ARGS(m_d3d12_dsv_heap.GetAddressOf())
+        ));
+
+        m_d3d12_depth_stencil_view = m_d3d12_dsv_heap->GetCPUDescriptorHandleForHeapStart();
+    }
+
+    d3d12_create_depth_view();
 
     if (!ImGui_ImplDX12_Init(
         m_d3d12_device,
@@ -377,6 +414,25 @@ void D3DModule::d3d12_initialize_imgui(IDXGISwapChain* swap_chain) {
     dlog::debug("Initialized D3D12");
 }
 
+void D3DModule::d3d11_create_depth_view() {
+    uintptr_t in_game_depth = *(uintptr_t*)(get_cdraw() + 0x4F8);
+    in_game_depth = *(uintptr_t*)(in_game_depth + 0x58);
+    in_game_depth = *(uintptr_t*)(in_game_depth + 0xF0);
+    m_d3d11_depth_stencil_texture = *(ID3D11Texture2D**)(in_game_depth + 0x18);
+
+    D3D11_DEPTH_STENCIL_VIEW_DESC depth_stencil_view_desc{};
+    depth_stencil_view_desc.Format = DXGI_FORMAT_D32_FLOAT;
+    depth_stencil_view_desc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+    depth_stencil_view_desc.Flags = D3D11_DSV_READ_ONLY_DEPTH;
+    depth_stencil_view_desc.Texture2D.MipSlice = 0;
+
+    HandleResult(m_d3d11_device->CreateDepthStencilView(
+        m_d3d11_depth_stencil_texture.Get(),
+        &depth_stencil_view_desc,
+        m_d3d11_depth_stencil_view.GetAddressOf()
+    ));
+}
+
 void D3DModule::d3d11_initialize_imgui(IDXGISwapChain* swap_chain) {
     m_d3d11_device->GetImmediateContext(m_d3d11_device_context.GetAddressOf());
 
@@ -391,6 +447,8 @@ void D3DModule::d3d11_initialize_imgui(IDXGISwapChain* swap_chain) {
 
     D3D11_TEXTURE2D_DESC back_buffer_desc;
     back_buffer->GetDesc(&back_buffer_desc);
+
+    d3d11_create_depth_view();
 
     if (!ImGui_ImplDX11_Init(
         m_d3d11_device,
@@ -415,6 +473,7 @@ void D3DModule::d3d12_deinitialize_imgui() {
     m_d3d12_frame_contexts.clear();
     m_d3d12_command_list = nullptr;
     m_d3d12_back_buffer_heap = nullptr;
+    m_d3d12_depth_stencil_texture = nullptr;
 
     ImGui_ImplWin32_Shutdown();
 }
@@ -471,7 +530,7 @@ HRESULT D3DModule::d3d12_present_hook(IDXGISwapChain* swap_chain, UINT sync_inte
     const auto prm = NativePluginFramework::get_module<PrimitiveRenderingModule>();
     const auto& config = preloader::LoaderConfig::get();
 
-    bool hook_present = swap_chain == self->m_swap_chain && !self->m_is_inside_present;
+    bool hook_present = swap_chain == self->m_swap_chain && !self->m_is_inside_present && self->get_cdraw();
     if (hook_present) {
         self->m_is_inside_present = true;
 
@@ -509,22 +568,19 @@ void D3DModule::d3d12_present_hook_core(IDXGISwapChain* swap_chain, const std::s
     const auto swap_chain3 = (IDXGISwapChain3*)swap_chain;
     const auto& config = preloader::LoaderConfig::get();
 
-    if (config.get_primitive_rendering_enabled()) {
-        m_core_render();
-        prm->render_primitives_for_d3d12(swap_chain3, m_d3d12_command_queue);
-    }
-
     // Start new frame
     dispatch_viewport_window_messages();
     ImGui_ImplDX12_NewFrame();
     ImGui_ImplWin32_NewFrame();
 
-    ImDrawData* draw_data = m_core_imgui_render();
-
     const FrameContext& frame_ctx = m_d3d12_frame_contexts[swap_chain3->GetCurrentBackBufferIndex()];
     HandleResult(frame_ctx.CommandAllocator->Reset());
 
-    D3D12_RESOURCE_BARRIER barrier = {
+    HandleResult(m_d3d12_command_list->Reset(frame_ctx.CommandAllocator.Get(), nullptr));
+
+    D3D12_RESOURCE_BARRIER barriers[2];
+
+    barriers[0] = D3D12_RESOURCE_BARRIER{
         .Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
         .Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE,
         .Transition = {
@@ -535,17 +591,39 @@ void D3DModule::d3d12_present_hook_core(IDXGISwapChain* swap_chain, const std::s
         }
     };
 
-    HandleResult(m_d3d12_command_list->Reset(frame_ctx.CommandAllocator.Get(), nullptr));
-    m_d3d12_command_list->ResourceBarrier(1, &barrier);
-    m_d3d12_command_list->OMSetRenderTargets(1, &frame_ctx.RenderTargetDescriptor, FALSE, nullptr);
+    barriers[1] = D3D12_RESOURCE_BARRIER{
+        .Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
+        .Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE,
+        .Transition = {
+            .pResource = m_d3d12_depth_stencil_texture.Get(),
+            .Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+            .StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE,
+            .StateAfter = D3D12_RESOURCE_STATE_DEPTH_READ
+        }
+    };
+
+    m_d3d12_command_list->ResourceBarrier(2, barriers);
+
+    m_d3d12_command_list->OMSetRenderTargets(1, &frame_ctx.RenderTargetDescriptor, false, &m_d3d12_depth_stencil_view);
+
+    if (config.get_primitive_rendering_enabled()) {
+        m_core_render();
+        prm->render_primitives_for_d3d12(swap_chain3, m_d3d12_command_queue, m_d3d12_command_list.Get());
+    }
+
     m_d3d12_command_list->SetDescriptorHeaps(1, m_d3d12_srv_heap.GetAddressOf());
 
+    ImDrawData* draw_data = m_core_imgui_render();
     ImGui_ImplDX12_RenderDrawData(draw_data, m_d3d12_command_list.Get());
 
-    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
-    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
+    barriers[0].Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    barriers[0].Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
 
-    m_d3d12_command_list->ResourceBarrier(1, &barrier);
+    barriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_DEPTH_READ;
+    barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+
+    m_d3d12_command_list->ResourceBarrier(2, barriers);
+
     HandleResult(m_d3d12_command_list->Close());
 
     m_d3d12_command_queue->ExecuteCommandLists(1, CommandListCast(m_d3d12_command_list.GetAddressOf()));
@@ -636,7 +714,7 @@ HRESULT D3DModule::d3d11_present_hook(IDXGISwapChain* swap_chain, UINT sync_inte
     const auto prm = NativePluginFramework::get_module<PrimitiveRenderingModule>();
     const auto& config = preloader::LoaderConfig::get();
 
-    bool hook_present = swap_chain == self->m_swap_chain && !self->m_is_inside_present;
+    bool hook_present = swap_chain == self->m_swap_chain && !self->m_is_inside_present && self->get_cdraw();
     if (hook_present) {
         self->m_is_inside_present = true;
 
@@ -668,20 +746,23 @@ HRESULT D3DModule::d3d11_present_hook(IDXGISwapChain* swap_chain, UINT sync_inte
     return result;
 }
 
-void D3DModule::d3d11_present_hook_core(IDXGISwapChain* swap_chain, const std::shared_ptr<PrimitiveRenderingModule>& prm) const {
+void D3DModule::d3d11_present_hook_core(IDXGISwapChain* swap_chain, const std::shared_ptr<PrimitiveRenderingModule>& prm) {
     const auto& config = preloader::LoaderConfig::get();
+
+    dispatch_viewport_window_messages();
+    ImGui_ImplDX11_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+
+    ComPtr<ID3D11RenderTargetView> rtv;
+    m_d3d11_device_context->OMGetRenderTargets(1, rtv.GetAddressOf(), nullptr);
+    m_d3d11_device_context->OMSetRenderTargets(1, rtv.GetAddressOf(), m_d3d11_depth_stencil_view.Get());
 
     if (config.get_primitive_rendering_enabled()) {
         m_core_render();
         prm->render_primitives_for_d3d11(m_d3d11_device_context.Get());
     }
 
-    dispatch_viewport_window_messages();
-    ImGui_ImplDX11_NewFrame();
-    ImGui_ImplWin32_NewFrame();
-
-    const auto draw_data = m_core_imgui_render();
-
+    ImDrawData* draw_data = m_core_imgui_render();
     ImGui_ImplDX11_RenderDrawData(draw_data);
 
     if (igGetIO()->ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {

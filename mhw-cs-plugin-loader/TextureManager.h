@@ -26,7 +26,7 @@ class TextureManager {
 
 public:
     explicit TextureManager(ID3D11Device* device, const ComPtr<ID3D11DeviceContext>& context);
-    explicit TextureManager(ID3D12Device* device, ID3D12CommandQueue* cmd_queue, const ComPtr<ID3D12DescriptorHeap>& heap);
+    explicit TextureManager(ID3D12Device* device, ID3D12CommandQueue* cmd_queue, const ComPtr<ID3D12DescriptorHeap>& heap, uintptr_t render_singleton);
 
     TextureHandle register_texture(void* texture, void* srv_from_game);
     TextureHandle load_texture(std::string_view path, u32* out_width, u32* out_height);
@@ -50,6 +50,8 @@ private:
 
     D3D12_GPU_DESCRIPTOR_HANDLE get_gpu_descriptor_handle(TextureEntry& entry, const D3D12_RESOURCE_DESC& desc);
 
+    void flush_pending_copies() const;
+
 private:
     bool m_is_d3d12;
     bool m_supports_type_cast = false;
@@ -63,4 +65,13 @@ private:
 
     u32 m_next_descriptor_index = 1; // 0 is reserved for the ImGui font texture
     std::queue<u32> m_free_descriptor_indices;
+
+    ComPtr<ID3D12CommandAllocator> m_command_allocator12 = nullptr;
+    ComPtr<ID3D12GraphicsCommandList> m_command_list12 = nullptr;
+    ComPtr<ID3D12Fence> m_fence12 = nullptr;
+    UINT64 m_fence_value = 0;
+
+    uintptr_t m_render_singleton = 0;
+
+    UINT64 (*m_record_pending_copies)(uintptr_t, bool) = nullptr;
 };

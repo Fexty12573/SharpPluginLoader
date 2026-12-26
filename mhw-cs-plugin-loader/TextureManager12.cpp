@@ -1,5 +1,6 @@
 #include "TextureManager.h"
 #include "HResultHandler.h"
+#include "NativePluginFramework.h"
 
 #include <filesystem>
 
@@ -7,6 +8,35 @@
 #include <directxtk12/ResourceUploadBatch.h>
 #include <directxtk12/DDSTextureLoader.h>
 #include <directxtk12/WICTextureLoader.h>
+
+TextureManager::TextureManager(ID3D12Device* device, ID3D12CommandQueue* cmd_queue, const ComPtr<ID3D12DescriptorHeap>& heap, uintptr_t render_singleton)
+    : m_is_d3d12(true), m_device12(device), m_command_queue12(cmd_queue)
+    , m_descriptor_heap12(std::make_unique<DirectX::DescriptorHeap>(heap.Get()))
+    , m_render_singleton(render_singleton) {
+    D3D12_FEATURE_DATA_D3D12_OPTIONS3 options3{};
+    if (SUCCEEDED(m_device12->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS3, &options3, sizeof(options3)))) {
+        m_supports_type_cast = options3.CastingFullyTypedFormatSupported;
+    }
+
+    HandleResult(m_device12->CreateCommandAllocator(
+        D3D12_COMMAND_LIST_TYPE_DIRECT,
+        IID_PPV_ARGS(m_command_allocator12.GetAddressOf())
+    ));
+
+    HandleResult(m_device12->CreateCommandList(
+        0,
+        D3D12_COMMAND_LIST_TYPE_DIRECT,
+        m_command_allocator12.Get(),
+        nullptr,
+        IID_PPV_ARGS(m_command_list12.GetAddressOf())
+    ));
+
+    HandleResult(m_command_list12->Close());
+
+    HandleResult(m_device12->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(m_fence12.GetAddressOf())));
+
+    m_record_pending_copies = (UINT64(*)(uintptr_t, bool))NativePluginFramework::get_repository_address("D3DRender12:RecordPendingCopies");
+}
 
 TextureManager::ComPtr<ID3D12Resource> TextureManager::load_texture12(std::string_view path, u32* width, u32* height) const {
     namespace fs = std::filesystem;
@@ -70,7 +100,38 @@ TextureManager::ComPtr<ID3D12Resource> TextureManager::load_texture12(std::strin
     return nullptr;
 }
 
+static void wait_for_fence_value(ID3D12Fence* fence, UINT64 v) {
+    HANDLE event = CreateEvent(nullptr, FALSE, FALSE, nullptr);
+    HandleResult(fence->SetEventOnCompletion(v, event));
+    WaitForSingleObject(event, INFINITE);
+    CloseHandle(event);
+}
+
+void TextureManager::flush_pending_copies() const {
+    uintptr_t renderer = *(uintptr_t*)(m_render_singleton + 0x78);
+    ID3D12GraphicsCommandList* copy_command_list = *(ID3D12GraphicsCommandList**)(renderer + 0x1148);
+    ID3D12CommandQueue* copy_command_queue = *(ID3D12CommandQueue**)(renderer + 0x1128);
+    ID3D12Fence* copy_fence = *(ID3D12Fence**)(renderer + 0x1158);
+
+    CRITICAL_SECTION* cs = (CRITICAL_SECTION*)(renderer + 0x11A8);
+    EnterCriticalSection(cs);
+    // If v is non-zero, copy_command_list was Reset() at the top of m_record_pending_copies().
+    UINT64 v = m_record_pending_copies(renderer, false);
+    LeaveCriticalSection(cs);
+
+    if (v) {
+        HandleResult(copy_command_list->Close());
+
+        copy_command_queue->ExecuteCommandLists(1, CommandListCast(&copy_command_list));
+        HandleResult(copy_command_queue->Signal(copy_fence, v));
+
+        wait_for_fence_value(copy_fence, v);
+    }
+}
+
 TextureManager::ComPtr<ID3D12Resource> TextureManager::clone_texture12(const ComPtr<ID3D12Resource>& src, const D3D12_RESOURCE_DESC& desc) {
+    flush_pending_copies();
+
     D3D12_HEAP_PROPERTIES heap_properties = {
         .Type = D3D12_HEAP_TYPE_DEFAULT,
         .CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
@@ -87,25 +148,9 @@ TextureManager::ComPtr<ID3D12Resource> TextureManager::clone_texture12(const Com
         IID_PPV_ARGS(texture.GetAddressOf())
     ));
 
-    ComPtr<ID3D12Fence> fence = nullptr;
-    HandleResult(m_device12->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(fence.GetAddressOf())));
+    HandleResult(m_command_list12->Reset(m_command_allocator12.Get(), nullptr));
 
-    ComPtr<ID3D12CommandAllocator> command_allocator = nullptr;
-    HandleResult(m_device12->CreateCommandAllocator(
-        D3D12_COMMAND_LIST_TYPE_DIRECT,
-        IID_PPV_ARGS(command_allocator.GetAddressOf())
-    ));
-
-    ComPtr<ID3D12GraphicsCommandList> command_list = nullptr;
-    HandleResult(m_device12->CreateCommandList(
-        0,
-        D3D12_COMMAND_LIST_TYPE_DIRECT,
-        command_allocator.Get(),
-        nullptr,
-        IID_PPV_ARGS(command_list.GetAddressOf())
-    ));
-
-    command_list->CopyResource(texture.Get(), src.Get());
+    m_command_list12->CopyResource(texture.Get(), src.Get());
 
     D3D12_RESOURCE_BARRIER barrier = {
         .Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
@@ -118,17 +163,14 @@ TextureManager::ComPtr<ID3D12Resource> TextureManager::clone_texture12(const Com
         }
     };
 
-    command_list->ResourceBarrier(1, &barrier);
+    m_command_list12->ResourceBarrier(1, &barrier);
 
-    HandleResult(command_list->Close());
+    HandleResult(m_command_list12->Close());
 
-    m_command_queue12->ExecuteCommandLists(1, CommandListCast(command_list.GetAddressOf()));
-    HandleResult(m_command_queue12->Signal(fence.Get(), 1));
+    m_command_queue12->ExecuteCommandLists(1, CommandListCast(m_command_list12.GetAddressOf()));
+    HandleResult(m_command_queue12->Signal(m_fence12.Get(), ++m_fence_value));
 
-    HANDLE event = CreateEvent(nullptr, FALSE, FALSE, nullptr);
-    fence->SetEventOnCompletion(1, event);
-    WaitForSingleObject(event, INFINITE);
-    CloseHandle(event);
+    wait_for_fence_value(m_fence12.Get(), m_fence_value);
 
     return texture;
 }

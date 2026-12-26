@@ -81,7 +81,8 @@ void D3DModule::initialize(CoreClr* coreclr) {
     const auto render_assignment = (void*)NativePluginFramework::get_repository_address("sMhRender:Assignment");
     m_create_renderer_hook = safetyhook::create_mid(render_assignment, [](safetyhook::Context& ctx) {
         const auto self = NativePluginFramework::get_module<D3DModule>();
-        self->common_initialize(ctx.rax);
+        self->m_render_singleton = ctx.rax;
+        self->common_initialize(self->m_render_singleton);
     });
 
     coreclr->add_internal_call("LoadTexture", load_texture);
@@ -478,7 +479,8 @@ HRESULT D3DModule::d3d12_present_hook(IDXGISwapChain* swap_chain, UINT sync_inte
                 self->m_texture_manager = std::make_unique<TextureManager>(
                     self->m_d3d12_device,
                     self->m_d3d12_command_queue,
-                    self->m_d3d12_srv_heap
+                    self->m_d3d12_srv_heap,
+                    self->m_render_singleton
                 );
             }
 

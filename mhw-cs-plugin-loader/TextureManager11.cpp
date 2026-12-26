@@ -6,6 +6,9 @@
 #include <directxtk/DDSTextureLoader.h>
 #include <directxtk/WICTextureLoader.h>
 
+TextureManager::TextureManager(ID3D11Device* device, const ComPtr<ID3D11DeviceContext>& context)
+    : m_is_d3d12(false), m_device11(device), m_context11(context) {}
+
 TextureManager::ComPtr<ID3D11ShaderResourceView> TextureManager::load_texture11(std::string_view path, u32* width, u32* height) const {
     namespace fs = std::filesystem;
 

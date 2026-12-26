@@ -1,18 +1,6 @@
 #include "TextureManager.h"
 #include "HResultHandler.h"
 
-TextureManager::TextureManager(ID3D11Device* device, const ComPtr<ID3D11DeviceContext>& context)
-    : m_is_d3d12(false), m_device11(device), m_context11(context) {}
-
-TextureManager::TextureManager(ID3D12Device* device, ID3D12CommandQueue* cmd_queue, const ComPtr<ID3D12DescriptorHeap>& heap)
-    : m_is_d3d12(true), m_device12(device), m_command_queue12(cmd_queue)
-    , m_descriptor_heap12(std::make_unique<DirectX::DescriptorHeap>(heap.Get())) {
-    D3D12_FEATURE_DATA_D3D12_OPTIONS3 options3{};
-    if (SUCCEEDED(m_device12->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS3, &options3, sizeof(options3)))) {
-        m_supports_type_cast = options3.CastingFullyTypedFormatSupported;
-    }
-}
-
 // https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/converting-data-color-space
 // The _SRGB format modifier causes an sRGB-to-linear conversion of the texture data at
 // the point it's sampled in a shader. In our case, ImGui isn't expecting that and

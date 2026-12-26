@@ -20,9 +20,7 @@ cbuffer ViewProj
 VSOutput main(VSInput input)
 {
     VSOutput output;
-    const float4 pos = mul(input.Position, input.Transform);
-    output.Position = mul(pos, View);
-    output.Position = mul(output.Position, Proj);
+    output.Position = mul(mul(mul(input.Position, input.Transform), View), Proj);
     output.Color = input.Color;
 
     return output;

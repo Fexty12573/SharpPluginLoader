@@ -146,9 +146,9 @@ private:
     MeshHandle m_next_mesh_handle = 1;
     std::vector<std::pair<MeshHandle, CpuMesh>> m_queued_meshes{};
 
-    void prepare_sphere_data(Instance* data);
-    void prepare_cube_data(Instance* data);
-    void prepare_capsule_data(Instance* data, Instance* data_htop, Instance* data_hbottom);
+    void prepare_sphere_instances(Instance* data);
+    void prepare_cube_instances(Instance* data);
+    void prepare_capsule_instances(Instance* data, Instance* data_htop, Instance* data_hbottom);
 
     #pragma region D3D11
 
@@ -158,9 +158,9 @@ private:
     Mesh11 m_d3d11_sphere{};
     Mesh11 m_d3d11_cube{};
     std::unordered_map<MeshHandle, Mesh11> m_d3d11_meshes{};
+    ComPtr<ID3D11Buffer> m_d3d11_transform_buffer = nullptr;
     ComPtr<ID3D11Buffer> m_d3d11_htop_transform_buffer = nullptr;
     ComPtr<ID3D11Buffer> m_d3d11_hbottom_transform_buffer = nullptr;
-    ComPtr<ID3D11Buffer> m_d3d11_transform_buffer = nullptr;
     ComPtr<ID3D11Buffer> m_d3d11_viewproj_buffer = nullptr;
     ComPtr<ID3D11VertexShader> m_d3d11_vertex_shader = nullptr;
     ComPtr<ID3D11PixelShader> m_d3d11_pixel_shader = nullptr;
@@ -187,32 +187,31 @@ private:
     Mesh12 m_d3d12_sphere{};
     Mesh12 m_d3d12_cube{};
     std::unordered_map<MeshHandle, Mesh12> m_d3d12_meshes{};
+    ComPtr<ID3D12Resource> m_d3d12_transform_buffer = nullptr;
     ComPtr<ID3D12Resource> m_d3d12_htop_transform_buffer = nullptr;
     ComPtr<ID3D12Resource> m_d3d12_hbottom_transform_buffer = nullptr;
-    ComPtr<ID3D12Resource> m_d3d12_transform_buffer = nullptr;
     ComPtr<ID3D12Resource> m_d3d12_viewproj_buffer = nullptr;
     ComPtr<ID3D12Resource> m_d3d12_depth_stencil_texture = nullptr;
     ComPtr<ID3D12RootSignature> m_d3d12_root_signature = nullptr;
     ComPtr<ID3D12PipelineState> m_d3d12_pipeline_state = nullptr;
 
-    ComPtr<ID3D12RootSignature> m_d3d12_line_root_signature = nullptr;
-    ComPtr<ID3D12PipelineState> m_d3d12_line_pipeline_state = nullptr;
     ComPtr<ID3D12Resource> m_d3d12_line_vertex_buffer = nullptr;
     ComPtr<ID3D12Resource> m_d3d12_line_params_buffer = nullptr;
-
     ComPtr<ID3D12CommandAllocator> m_d3d12_command_allocator = nullptr;
     ComPtr<ID3D12GraphicsCommandList> m_d3d12_command_list = nullptr;
     std::unique_ptr<FrameContext[]> m_d3d12_frame_contexts;
     u32 m_d3d12_back_buffer_count = 0;
     ComPtr<ID3D12DescriptorHeap> m_d3d12_rtv_heap = nullptr;
     ComPtr<ID3D12DescriptorHeap> m_d3d12_dsv_heap = nullptr;
+    ComPtr<ID3D12RootSignature> m_d3d12_line_root_signature = nullptr;
+    ComPtr<ID3D12PipelineState> m_d3d12_line_pipeline_state = nullptr;
 
     D3D12_VIEWPORT m_d3d12_viewport{};
     D3D12_RECT m_d3d12_scissor_rect{};
     D3D12_CPU_DESCRIPTOR_HANDLE m_d3d12_depth_stencil_view = { 0 };
+    D3D12_VERTEX_BUFFER_VIEW m_d3d12_transform_buffer_view{};
     D3D12_VERTEX_BUFFER_VIEW m_d3d12_htop_transform_buffer_view{};
     D3D12_VERTEX_BUFFER_VIEW m_d3d12_hbottom_transform_buffer_view{};
-    D3D12_VERTEX_BUFFER_VIEW m_d3d12_transform_buffer_view{};
     D3D12_VERTEX_BUFFER_VIEW m_d3d12_line_vertex_buffer_view{};
 
     #pragma endregion

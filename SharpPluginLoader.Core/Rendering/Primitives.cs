@@ -26,7 +26,8 @@ public static class Primitives
         var sphere = new MtSphere { Center = position, Radius = radius };
         var color4 = (Vector4)color;
         var index = IncrementIndex(ref _sphereIndex);
-        Spheres[index] = new ColoredSphere { Sphere = sphere, Color = color4 };
+        if (index >= 0)
+            Spheres[index] = new ColoredSphere { Sphere = sphere, Color = color4 };
     }
 
     /// <summary>
@@ -40,7 +41,8 @@ public static class Primitives
     {
         var sphere = new MtSphere { Center = position, Radius = radius };
         var index = IncrementIndex(ref _sphereIndex);
-        Spheres[index] = new ColoredSphere { Sphere = sphere, Color = color };
+        if (index >= 0)
+            Spheres[index] = new ColoredSphere { Sphere = sphere, Color = color };
     }
 
     /// <summary>
@@ -53,7 +55,8 @@ public static class Primitives
     {
         var color4 = (Vector4)color;
         var index = IncrementIndex(ref _sphereIndex);
-        Spheres[index] = new ColoredSphere { Sphere = sphere, Color = color4 };
+        if (index >= 0)
+            Spheres[index] = new ColoredSphere { Sphere = sphere, Color = color4 };
     }
 
     /// <summary>
@@ -65,7 +68,8 @@ public static class Primitives
     public static void RenderSphere(MtSphere sphere, Vector4 color)
     {
         var index = IncrementIndex(ref _sphereIndex);
-        Spheres[index] = new ColoredSphere { Sphere = sphere, Color = color };
+        if (index >= 0)
+            Spheres[index] = new ColoredSphere { Sphere = sphere, Color = color };
     }
 
 
@@ -79,7 +83,8 @@ public static class Primitives
     {
         var color4 = (Vector4)color;
         var index = IncrementIndex(ref _obbIndex);
-        Obbs[index] = new ColoredObb { Obb = obb, Color = color4 };
+        if (index >= 0)
+            Obbs[index] = new ColoredObb { Obb = obb, Color = color4 };
     }
 
     /// <summary>
@@ -91,7 +96,8 @@ public static class Primitives
     public static void RenderObb(MtObb obb, Vector4 color)
     {
         var index = IncrementIndex(ref _obbIndex);
-        Obbs[index] = new ColoredObb { Obb = obb, Color = color };
+        if (index >= 0)
+            Obbs[index] = new ColoredObb { Obb = obb, Color = color };
     }
 
 
@@ -105,7 +111,8 @@ public static class Primitives
     {
         var color4 = (Vector4)color;
         var index = IncrementIndex(ref _capsuleIndex);
-        Capsules[index] = new ColoredCapsule { Capsule = capsule, Color = color4 };
+        if (index >= 0)
+            Capsules[index] = new ColoredCapsule { Capsule = capsule, Color = color4 };
     }
 
     /// <summary>
@@ -117,7 +124,8 @@ public static class Primitives
     public static void RenderCapsule(MtCapsule capsule, Vector4 color)
     {
         var index = IncrementIndex(ref _capsuleIndex);
-        Capsules[index] = new ColoredCapsule { Capsule = capsule, Color = color };
+        if (index >= 0)
+            Capsules[index] = new ColoredCapsule { Capsule = capsule, Color = color };
     }
 
     /// <summary>
@@ -132,7 +140,8 @@ public static class Primitives
         var line = new MtLineSegment { Point1 = start, Point2 = end };
         var color4 = (Vector4)color;
         var index = IncrementIndex(ref _lineIndex);
-        Lines[index] = new ColoredLine { Line = line, Color = color4 };
+        if (index >= 0)
+            Lines[index] = new ColoredLine { Line = line, Color = color4 };
     }
 
     /// <inheritdoc cref="RenderLine(Vector3,Vector3,MtColor)"/>
@@ -141,7 +150,8 @@ public static class Primitives
     {
         var line = new MtLineSegment { Point1 = start, Point2 = end };
         var index = IncrementIndex(ref _lineIndex);
-        Lines[index] = new ColoredLine { Line = line, Color = color };
+        if (index >= 0)
+            Lines[index] = new ColoredLine { Line = line, Color = color };
     }
 
     /// <summary>
@@ -153,7 +163,8 @@ public static class Primitives
     public static void RenderLine(MtLineSegment line, MtColor color)
     {
         var index = IncrementIndex(ref _lineIndex);
-        Lines[index] = new ColoredLine { Line = line, Color = color.ToVector4() };
+        if (index >= 0)
+            Lines[index] = new ColoredLine { Line = line, Color = color.ToVector4() };
     }
 
     /// <inheritdoc cref="RenderLine(MtLineSegment,MtColor)"/>
@@ -161,7 +172,8 @@ public static class Primitives
     public static void RenderLine(MtLineSegment line, Vector4 color)
     {
         var index = IncrementIndex(ref _lineIndex);
-        Lines[index] = new ColoredLine { Line = line, Color = color };
+        if (index >= 0)
+            Lines[index] = new ColoredLine { Line = line, Color = color };
     }
 
     /// <summary>
@@ -174,7 +186,8 @@ public static class Primitives
     public static void RenderMesh(MeshHandle mesh, Matrix4x4 transform, MtColor color)
     {
         var index = IncrementIndex(ref _meshIndex);
-        Meshes[index] = new ColoredMesh { Transform = transform, Color = color.ToVector4(), Mesh = mesh };
+        if (index >= 0)
+            Meshes[index] = new ColoredMesh { Transform = transform, Color = color.ToVector4(), Mesh = mesh };
     }
 
     /// <inheritdoc cref="RenderMesh(MeshHandle,Matrix4x4,MtColor)"/>
@@ -182,7 +195,8 @@ public static class Primitives
     public static void RenderMesh(MeshHandle mesh, Matrix4x4 transform, Vector4 color)
     {
         var index = IncrementIndex(ref _meshIndex);
-        Meshes[index] = new ColoredMesh { Transform = transform, Color = color, Mesh = mesh };
+        if (index >= 0)
+            Meshes[index] = new ColoredMesh { Transform = transform, Color = color, Mesh = mesh };
     }
 
     /// <summary>
@@ -225,7 +239,8 @@ public static class Primitives
 
     private static int IncrementIndex(ref int index)
     {
-        return Interlocked.Increment(ref index) - 1;
+        int inc = Interlocked.Increment(ref index);
+        return inc > MaxPrimitives ? -1 : inc - 1;
     }
 
     [UnmanagedCallersOnly]

@@ -106,16 +106,17 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         &draw_calls, &draw_call_count
     );
 
+    m_sphere_count = std::min<u32>(m_sphere_count, MAX_INSTANCES);
+    m_cube_count = std::min<u32>(m_cube_count, MAX_INSTANCES);
+    m_capsule_count = std::min<u32>(m_capsule_count, MAX_INSTANCES);
+    m_line_count = std::min<u32>(m_line_count, MAX_LINES);
+    draw_call_count = std::min<u32>(draw_call_count, MAX_INSTANCES);
+
     m_spheres = std::span(spheres, m_sphere_count);
     m_cubes = std::span(cubes, m_cube_count);
     m_capsules = std::span(capsules, m_capsule_count);
     m_lines = std::span(lines, m_line_count);
     m_mesh_draw_calls = std::span(draw_calls, draw_call_count);
-
-    m_sphere_count = std::min<u32>(m_sphere_count, MAX_INSTANCES);
-    m_cube_count = std::min<u32>(m_cube_count, MAX_INSTANCES);
-    m_capsule_count = std::min<u32>(m_capsule_count, MAX_INSTANCES);
-    m_line_count = std::min<u32>(m_line_count, MAX_LINES);
 
     if (m_sphere_count == 0 &&
         m_cube_count == 0 &&
@@ -172,7 +173,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         HandleResult(context->Map(m_d3d11_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
         auto data = (Instance*)msr.pData;
 
-        prepare_sphere_data(data);
+        prepare_sphere_instances(data);
 
         context->Unmap(m_d3d11_transform_buffer.Get(), 0);
 
@@ -200,7 +201,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         HandleResult(context->Map(m_d3d11_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
         auto data = (Instance*)msr.pData;
 
-        prepare_cube_data(data);
+        prepare_cube_instances(data);
 
         context->Unmap(m_d3d11_transform_buffer.Get(), 0);
 
@@ -240,7 +241,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
 
             const auto& mesh = mesh_iter->second;
 
-            u32 group_size = std::min<u32>((u32)group.size(), MAX_INSTANCES);
+            u32 group_size = (u32)group.size();
 
             HandleResult(context->Map(m_d3d11_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
             auto data = (Instance*)msr.pData;
@@ -248,8 +249,10 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
             for (u32 i = 0; i < group_size; i++) {
                 const auto& draw_call = group[i];
 
+                const XMMATRIX transform = XMMatrixTranspose(XMMATRIX{ draw_call.Transform.ptr() });
+
                 data[i] = {
-                    .Transform = XMMatrixTranspose(XMMATRIX{ draw_call.Transform.ptr() }),
+                    .Transform = transform,
                     .Color = { draw_call.Color.r, draw_call.Color.g, draw_call.Color.b, draw_call.Color.a }
                 };
             }
@@ -285,11 +288,28 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         HandleResult(context->Map(m_d3d11_hbottom_transform_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
         auto data_hbottom = (Instance*)msr.pData;
 
-        prepare_capsule_data(data, data_htop, data_hbottom);
+        prepare_capsule_instances(data, data_htop, data_hbottom);
 
         context->Unmap(m_d3d11_transform_buffer.Get(), 0);
         context->Unmap(m_d3d11_htop_transform_buffer.Get(), 0);
         context->Unmap(m_d3d11_hbottom_transform_buffer.Get(), 0);
+
+        // Cylinder
+        context->IASetIndexBuffer(m_d3d11_cylinder.IndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
+
+        buffers[0] = m_d3d11_cylinder.VertexBuffer.Get();
+        buffers[1] = m_d3d11_transform_buffer.Get();
+        context->IASetVertexBuffers(
+            0,
+            static_cast<UINT>(buffers.size()),
+            buffers.data(),
+            strides.data(),
+            offsets.data()
+        );
+        context->DrawIndexedInstanced(
+            m_d3d11_cylinder.IndexCount,
+            m_capsule_count, 0, 0, 0
+        );
 
         // Top Hemisphere
         context->IASetIndexBuffer(m_d3d11_hemisphere_top.IndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
@@ -324,23 +344,6 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
             m_d3d11_hemisphere_bottom.IndexCount,
             m_capsule_count, 0, 0, 0
         );
-
-        // Cylinder
-        context->IASetIndexBuffer(m_d3d11_cylinder.IndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
-
-        buffers[0] = m_d3d11_cylinder.VertexBuffer.Get();
-        buffers[1] = m_d3d11_transform_buffer.Get();
-        context->IASetVertexBuffers(
-            0,
-            static_cast<UINT>(buffers.size()),
-            buffers.data(),
-            strides.data(),
-            offsets.data()
-        );
-        context->DrawIndexedInstanced(
-            m_d3d11_cylinder.IndexCount,
-            m_capsule_count, 0, 0, 0
-        );
     }
 
     // Lines --------------------------------
@@ -365,16 +368,17 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
         context->GSSetConstantBuffers(0, (u32)constant_buffers.size(), constant_buffers.data());
 
         HandleResult(context->Map(m_d3d11_line_vertex_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
-        auto data = (LineVertex*)msr.pData;
+        auto line_data = (LineVertex*)msr.pData;
 
         for (u32 i = 0; i < m_line_count; i++) {
             const auto& line = m_lines[i];
 
-            data[i * 2] = LineVertex{
+            line_data[i * 2] = LineVertex{
                 .Position = { line.line.p0.x, line.line.p0.y, line.line.p0.z, 1.0f },
                 .Color = { line.color.r, line.color.g, line.color.b, line.color.a }
             };
-            data[i * 2 + 1] = LineVertex{
+
+            line_data[i * 2 + 1] = LineVertex{
                 .Position = { line.line.p1.x, line.line.p1.y, line.line.p1.z, 1.0f },
                 .Color = { line.color.r, line.color.g, line.color.b, line.color.a }
             };
@@ -412,16 +416,23 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
         &draw_calls, &draw_call_count
     );
 
+    // Restrict MAX_INSTANCES because m_d3d12_transform_buffer is shared as draws
+    // are queued together on the command list
+    u32 max_instances = MAX_INSTANCES;
+    m_sphere_count = std::min<u32>(m_sphere_count, max_instances);
+    max_instances -= m_sphere_count;
+    m_cube_count = std::min<u32>(m_cube_count, max_instances);
+    max_instances -= m_cube_count;
+    m_capsule_count = std::min<u32>(m_capsule_count, max_instances);
+    max_instances -= m_capsule_count;
+    m_line_count = std::min<u32>(m_line_count, MAX_LINES);
+    draw_call_count = std::min<u32>(draw_call_count, max_instances);
+
     m_spheres = std::span(spheres, m_sphere_count);
     m_cubes = std::span(cubes, m_cube_count);
     m_capsules = std::span(capsules, m_capsule_count);
     m_lines = std::span(lines, m_line_count);
     m_mesh_draw_calls = std::span(draw_calls, draw_call_count);
-
-    m_sphere_count = std::min<u32>(m_sphere_count, MAX_INSTANCES);
-    m_cube_count = std::min<u32>(m_cube_count, MAX_INSTANCES);
-    m_capsule_count = std::min<u32>(m_capsule_count, MAX_INSTANCES);
-    m_line_count = std::min<u32>(m_line_count, MAX_LINES);
 
     if (m_sphere_count == 0 &&
         m_cube_count == 0 &&
@@ -473,6 +484,9 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
         m_draw_primitives_as_lines ? D3D_PRIMITIVE_TOPOLOGY_LINELIST : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST
     );
 
+    // The range parameter of Map() is the range we plan to read
+    const D3D12_RANGE empty_range{ 0, 0 };
+
     // Store VP data
     ViewProj12* vp = nullptr;
     HandleResult(m_d3d12_viewproj_buffer->Map(0, nullptr, (void**)&vp));
@@ -484,23 +498,29 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
     // Set up VP constant buffer
     m_d3d12_command_list->SetGraphicsRootConstantBufferView(0, m_d3d12_viewproj_buffer->GetGPUVirtualAddress());
 
+    Instance* data = nullptr;
+    bool map_transform_buffer = m_sphere_count || m_cube_count || draw_call_count || m_capsule_count;
+    if (map_transform_buffer) {
+        HandleResult(m_d3d12_transform_buffer->Map(0, &empty_range, (void**)&data));
+    }
+
+    const u8* data_head = (u8*)data;
+#define data_offset() (D3D12_GPU_VIRTUAL_ADDRESS)((u8*)data - data_head)
+
     // Common variables
     std::array<D3D12_VERTEX_BUFFER_VIEW, 2> views{};
 
     // Spheres ------------------------------
     if (m_sphere_count != 0) {
         // Build Instance Data
-        const D3D12_RANGE range{ 0, sizeof(Instance) * m_sphere_count };
-        Instance* data = nullptr;
-        HandleResult(m_d3d12_transform_buffer->Map(0, &range, (void**)&data));
-
-        prepare_sphere_data(data);
-
-        m_d3d12_transform_buffer->Unmap(0, nullptr);
+        prepare_sphere_instances(data);
 
         // Set up pipeline
         views[0] = m_d3d12_sphere.VertexBufferView;
         views[1] = m_d3d12_transform_buffer_view;
+        views[1].BufferLocation = m_d3d12_transform_buffer_view.BufferLocation + data_offset();
+
+        data += m_sphere_count;
 
         m_d3d12_command_list->IASetIndexBuffer(&m_d3d12_sphere.IndexBufferView);
         m_d3d12_command_list->IASetVertexBuffers(0, (u32)views.size(), views.data());
@@ -513,17 +533,14 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
     // OBBs ---------------------------------
     if (m_cube_count != 0) {
         // Build Instance Data
-        const D3D12_RANGE range{ 0, sizeof(Instance) * m_cube_count };
-        Instance* data = nullptr;
-        HandleResult(m_d3d12_transform_buffer->Map(0, &range, (void**)&data));
-
-        prepare_cube_data(data);
-
-        m_d3d12_transform_buffer->Unmap(0, nullptr);
+        prepare_cube_instances(data);
 
         // Set up pipeline
         views[0] = m_d3d12_cube.VertexBufferView;
         views[1] = m_d3d12_transform_buffer_view;
+        views[1].BufferLocation = m_d3d12_transform_buffer_view.BufferLocation + data_offset();
+
+        data += m_cube_count;
 
         m_d3d12_command_list->IASetIndexBuffer(&m_d3d12_cube.IndexBufferView);
         m_d3d12_command_list->IASetVertexBuffers(0, (u32)views.size(), views.data());
@@ -551,26 +568,25 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
 
             const auto& mesh = mesh_iter->second;
 
-            u32 group_size = std::min<u32>((u32)group.size(), MAX_INSTANCES);
-
-            const D3D12_RANGE range{ 0, sizeof(Instance) * group_size };
-            Instance* data = nullptr;
-            HandleResult(m_d3d12_transform_buffer->Map(0, &range, (void**)&data));
+            u32 group_size = (u32)group.size();
 
             for (u32 i = 0; i < group_size; i++) {
                 const auto& draw_call = group[i];
 
+                const XMMATRIX transform = XMMatrixTranspose(XMMATRIX{ draw_call.Transform.ptr() });
+
                 data[i] = {
-                    .Transform = XMMatrixTranspose(XMMATRIX{ draw_call.Transform.ptr() }),
+                    .Transform = transform,
                     .Color = { draw_call.Color.r, draw_call.Color.g, draw_call.Color.b, draw_call.Color.a }
                 };
             }
 
-            m_d3d12_transform_buffer->Unmap(0, nullptr);
-
             // Set up pipeline
             views[0] = mesh.VertexBufferView;
             views[1] = m_d3d12_transform_buffer_view;
+            views[1].BufferLocation = m_d3d12_transform_buffer_view.BufferLocation + data_offset();
+
+            data += group_size;
 
             m_d3d12_command_list->IASetIndexBuffer(&mesh.IndexBufferView);
             m_d3d12_command_list->IASetVertexBuffers(0, (u32)views.size(), views.data());
@@ -584,19 +600,29 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
     // Capsules -----------------------------
     if (m_capsule_count != 0) {
         // Build Instance Data
-        const D3D12_RANGE range{ 0, sizeof(Instance) * m_capsule_count };
-        Instance* data = nullptr;
         Instance* data_htop = nullptr;
         Instance* data_hbottom = nullptr;
-        HandleResult(m_d3d12_transform_buffer->Map(0, &range, (void**)&data));
-        HandleResult(m_d3d12_htop_transform_buffer->Map(0, &range, (void**)&data_htop));
-        HandleResult(m_d3d12_hbottom_transform_buffer->Map(0, &range, (void**)&data_hbottom));
+        HandleResult(m_d3d12_htop_transform_buffer->Map(0, &empty_range, (void**)&data_htop));
+        HandleResult(m_d3d12_hbottom_transform_buffer->Map(0, &empty_range, (void**)&data_hbottom));
 
-        prepare_capsule_data(data, data_htop, data_hbottom);
+        prepare_capsule_instances(data, data_htop, data_hbottom);
 
-        m_d3d12_transform_buffer->Unmap(0, nullptr);
         m_d3d12_htop_transform_buffer->Unmap(0, nullptr);
         m_d3d12_hbottom_transform_buffer->Unmap(0, nullptr);
+
+        // Cylinder
+        views[0] = m_d3d12_cylinder.VertexBufferView;
+        views[1] = m_d3d12_transform_buffer_view;
+        views[1].BufferLocation = m_d3d12_transform_buffer_view.BufferLocation + data_offset();
+
+        m_d3d12_command_list->IASetIndexBuffer(&m_d3d12_cylinder.IndexBufferView);
+        m_d3d12_command_list->IASetVertexBuffers(0, (u32)views.size(), views.data());
+        m_d3d12_command_list->DrawIndexedInstanced(
+            m_d3d12_cylinder.IndexCount,
+            m_capsule_count, 0, 0, 0
+        );
+
+        data += m_capsule_count;
 
         // Top Hemisphere
         views[0] = m_d3d12_hemisphere_top.VertexBufferView;
@@ -619,17 +645,12 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
             m_d3d12_hemisphere_bottom.IndexCount,
             m_capsule_count, 0, 0, 0
         );
+    }
 
-        // Cylinder
-        views[0] = m_d3d12_cylinder.VertexBufferView;
-        views[1] = m_d3d12_transform_buffer_view;
+#undef data_offset
 
-        m_d3d12_command_list->IASetIndexBuffer(&m_d3d12_cylinder.IndexBufferView);
-        m_d3d12_command_list->IASetVertexBuffers(0, (u32)views.size(), views.data());
-        m_d3d12_command_list->DrawIndexedInstanced(
-            m_d3d12_cylinder.IndexCount,
-            m_capsule_count, 0, 0, 0
-        );
+    if (map_transform_buffer) {
+        m_d3d12_transform_buffer->Unmap(0, nullptr);
     }
 
     // Lines --------------------------------
@@ -643,25 +664,25 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
 
         // Set up line params buffer
         LineParams* line_params = nullptr;
-        HandleResult(m_d3d12_line_params_buffer->Map(0, nullptr, (void**)&line_params));
+        HandleResult(m_d3d12_line_params_buffer->Map(0, &empty_range, (void**)&line_params));
         line_params->Thickness = m_line_thickness;
         m_d3d12_line_params_buffer->Unmap(0, nullptr);
 
         m_d3d12_command_list->SetGraphicsRootConstantBufferView(1, m_d3d12_line_params_buffer->GetGPUVirtualAddress());
 
         // Set up line vertex buffer
-        const D3D12_RANGE range{ 0, sizeof(LineVertex) * m_line_count * 2 };
-        LineVertex* data = nullptr;
-        HandleResult(m_d3d12_line_vertex_buffer->Map(0, &range, (void**)&data));
+        LineVertex* line_data = nullptr;
+        HandleResult(m_d3d12_line_vertex_buffer->Map(0, &empty_range, (void**)&line_data));
 
         for (u32 i = 0; i < m_line_count; i++) {
             const auto& line = m_lines[i];
 
-            data[i * 2] = LineVertex{
+            line_data[i * 2] = LineVertex{
                 .Position = { line.line.p0.x, line.line.p0.y, line.line.p0.z, 1.0f },
                 .Color = { line.color.r, line.color.g, line.color.b, line.color.a }
             };
-            data[i * 2 + 1] = LineVertex{
+
+            line_data[i * 2 + 1] = LineVertex{
                 .Position = { line.line.p1.x, line.line.p1.y, line.line.p1.z, 1.0f },
                 .Color = { line.color.r, line.color.g, line.color.b, line.color.a }
             };
@@ -689,7 +710,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d12(IDXGISwapChain3* swap
     m_release_primitives();
 }
 
-void PrimitiveRenderingModule::prepare_sphere_data(Instance* data) {
+void PrimitiveRenderingModule::prepare_sphere_instances(Instance* data) {
     using namespace DirectX;
 
     for (u32 i = 0; i < m_sphere_count; i++) {
@@ -705,7 +726,7 @@ void PrimitiveRenderingModule::prepare_sphere_data(Instance* data) {
     }
 }
 
-void PrimitiveRenderingModule::prepare_cube_data(Instance* data) {
+void PrimitiveRenderingModule::prepare_cube_instances(Instance* data) {
     using namespace DirectX;
 
     for (u32 i = 0; i < m_cube_count; i++) {
@@ -721,7 +742,7 @@ void PrimitiveRenderingModule::prepare_cube_data(Instance* data) {
     }
 }
 
-void PrimitiveRenderingModule::prepare_capsule_data(Instance* data, Instance* data_htop, Instance* data_hbottom) {
+void PrimitiveRenderingModule::prepare_capsule_instances(Instance* data, Instance* data_htop, Instance* data_hbottom) {
     using namespace DirectX;
 
     for (u32 i = 0; i < m_capsule_count; i++) {
@@ -783,10 +804,12 @@ void PrimitiveRenderingModule::prepare_capsule_data(Instance* data, Instance* da
             .Transform = XMMatrixTranspose(scale_cylinder * rotation * translation_cylinder),
             .Color = { capsule.color.r, capsule.color.g, capsule.color.b, capsule.color.a }
         };
+
         data_htop[i] = {
             .Transform = XMMatrixTranspose(scale_hemisphere * rotation * translation_htop),
             .Color = { capsule.color.r, capsule.color.g, capsule.color.b, capsule.color.a }
         };
+
         data_hbottom[i] = {
             .Transform = XMMatrixTranspose(scale_hemisphere * rotation * translation_hbottom),
             .Color = { capsule.color.r, capsule.color.g, capsule.color.b, capsule.color.a }

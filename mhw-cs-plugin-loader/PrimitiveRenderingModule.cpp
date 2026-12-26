@@ -150,7 +150,7 @@ void PrimitiveRenderingModule::render_primitives_for_d3d11(ID3D11DeviceContext* 
     D3D11_MAPPED_SUBRESOURCE msr{};
     HandleResult(context->Map(m_d3d11_viewproj_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr));
 
-    std::memcpy(msr.pData, &viewproj, sizeof viewproj);
+    std::memcpy(msr.pData, &viewproj, sizeof(viewproj));
     context->Unmap(m_d3d11_viewproj_buffer.Get(), 0);
 
     // Set up VP constant buffer
@@ -836,34 +836,34 @@ void PrimitiveRenderingModule::late_init_d3d11(D3DModule* d3dmodule) {
 
     // Create ViewProj Constant Buffer
     D3D11_BUFFER_DESC bd{};
-    bd.ByteWidth = sizeof ViewProj;
+    bd.ByteWidth = sizeof(ViewProj);
     bd.Usage = D3D11_USAGE_DYNAMIC;
     bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    bd.StructureByteStride = sizeof ViewProj;
+    bd.StructureByteStride = sizeof(ViewProj);
 
     HandleResult(d3dmodule->m_d3d11_device->CreateBuffer(&bd, nullptr, m_d3d11_viewproj_buffer.GetAddressOf()));
 
     // Create Line Params Constant Buffer
-    bd.ByteWidth = sizeof LineParams;
+    bd.ByteWidth = sizeof(LineParams);
     HandleResult(d3dmodule->m_d3d11_device->CreateBuffer(&bd, nullptr, m_d3d11_line_params_buffer.GetAddressOf()));
 
-    bd.ByteWidth = sizeof Instance * MAX_INSTANCES;
+    bd.ByteWidth = sizeof(Instance) * MAX_INSTANCES;
     bd.Usage = D3D11_USAGE_DYNAMIC;
     bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
     bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    bd.StructureByteStride = sizeof Instance;
+    bd.StructureByteStride = sizeof(Instance);
 
     HandleResult(d3dmodule->m_d3d11_device->CreateBuffer(&bd, nullptr, m_d3d11_transform_buffer.GetAddressOf()));
     HandleResult(d3dmodule->m_d3d11_device->CreateBuffer(&bd, nullptr, m_d3d11_htop_transform_buffer.GetAddressOf()));
     HandleResult(d3dmodule->m_d3d11_device->CreateBuffer(&bd, nullptr, m_d3d11_hbottom_transform_buffer.GetAddressOf()));
 
     // Create Line Vertex Buffer
-    bd.ByteWidth = sizeof LineVertex * MAX_LINES * 2;
+    bd.ByteWidth = sizeof(LineVertex) * MAX_LINES * 2;
     bd.Usage = D3D11_USAGE_DYNAMIC;
     bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
     bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    bd.StructureByteStride = sizeof LineVertex;
+    bd.StructureByteStride = sizeof(LineVertex);
 
     HandleResult(d3dmodule->m_d3d11_device->CreateBuffer(&bd, nullptr, m_d3d11_line_vertex_buffer.GetAddressOf()));
 
@@ -1104,7 +1104,7 @@ void PrimitiveRenderingModule::late_init_d3d12(D3DModule* d3dmodule, IDXGISwapCh
     ));
 
     // Line Root Signature ----------------------------------------------
-    memset(root_parameters, 0, sizeof root_parameters);
+    memset(root_parameters, 0, sizeof(root_parameters));
 
     // ViewProj Constant Buffer
     root_parameters[0].InitAsConstantBufferView(0, 0, D3D12_SHADER_VISIBILITY_GEOMETRY);
@@ -1283,7 +1283,7 @@ void PrimitiveRenderingModule::late_init_d3d12(D3DModule* d3dmodule, IDXGISwapCh
 
     D3D12_RESOURCE_DESC resource_desc{};
     resource_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-    resource_desc.Width = sizeof ViewProj12;
+    resource_desc.Width = sizeof(ViewProj12);
     resource_desc.Height = 1;
     resource_desc.DepthOrArraySize = 1;
     resource_desc.MipLevels = 1;
@@ -1301,7 +1301,7 @@ void PrimitiveRenderingModule::late_init_d3d12(D3DModule* d3dmodule, IDXGISwapCh
     ));
 
     // Instance Buffer
-    resource_desc.Width = sizeof Instance * MAX_INSTANCES;
+    resource_desc.Width = sizeof(Instance) * MAX_INSTANCES;
 
     HandleResult(d3dmodule->m_d3d12_device->CreateCommittedResource(
         &heap_properties,
@@ -1329,7 +1329,7 @@ void PrimitiveRenderingModule::late_init_d3d12(D3DModule* d3dmodule, IDXGISwapCh
     ));
 
     // Line Params Constant Buffer
-    resource_desc.Width = sizeof LineParams;
+    resource_desc.Width = sizeof(LineParams);
 
     HandleResult(d3dmodule->m_d3d12_device->CreateCommittedResource(
         &heap_properties,
@@ -1341,7 +1341,7 @@ void PrimitiveRenderingModule::late_init_d3d12(D3DModule* d3dmodule, IDXGISwapCh
     ));
 
     // Line Vertex Buffer
-    resource_desc.Width = sizeof LineVertex * MAX_LINES * 2; // 2 vertices per line
+    resource_desc.Width = sizeof(LineVertex) * MAX_LINES * 2; // 2 vertices per line
 
     HandleResult(d3dmodule->m_d3d12_device->CreateCommittedResource(
         &heap_properties,
@@ -1354,20 +1354,20 @@ void PrimitiveRenderingModule::late_init_d3d12(D3DModule* d3dmodule, IDXGISwapCh
 
     // Create Views
     m_d3d12_transform_buffer_view.BufferLocation = m_d3d12_transform_buffer->GetGPUVirtualAddress();
-    m_d3d12_transform_buffer_view.SizeInBytes = sizeof Instance * MAX_INSTANCES;
-    m_d3d12_transform_buffer_view.StrideInBytes = sizeof Instance;
+    m_d3d12_transform_buffer_view.SizeInBytes = sizeof(Instance) * MAX_INSTANCES;
+    m_d3d12_transform_buffer_view.StrideInBytes = sizeof(Instance);
 
     m_d3d12_htop_transform_buffer_view.BufferLocation = m_d3d12_htop_transform_buffer->GetGPUVirtualAddress();
-    m_d3d12_htop_transform_buffer_view.SizeInBytes = sizeof Instance * MAX_INSTANCES;
-    m_d3d12_htop_transform_buffer_view.StrideInBytes = sizeof Instance;
+    m_d3d12_htop_transform_buffer_view.SizeInBytes = sizeof(Instance) * MAX_INSTANCES;
+    m_d3d12_htop_transform_buffer_view.StrideInBytes = sizeof(Instance);
 
     m_d3d12_hbottom_transform_buffer_view.BufferLocation = m_d3d12_hbottom_transform_buffer->GetGPUVirtualAddress();
-    m_d3d12_hbottom_transform_buffer_view.SizeInBytes = sizeof Instance * MAX_INSTANCES;
-    m_d3d12_hbottom_transform_buffer_view.StrideInBytes = sizeof Instance;
+    m_d3d12_hbottom_transform_buffer_view.SizeInBytes = sizeof(Instance) * MAX_INSTANCES;
+    m_d3d12_hbottom_transform_buffer_view.StrideInBytes = sizeof(Instance);
 
     m_d3d12_line_vertex_buffer_view.BufferLocation = m_d3d12_line_vertex_buffer->GetGPUVirtualAddress();
-    m_d3d12_line_vertex_buffer_view.SizeInBytes = sizeof LineVertex * MAX_LINES * 2;
-    m_d3d12_line_vertex_buffer_view.StrideInBytes = sizeof LineVertex;
+    m_d3d12_line_vertex_buffer_view.SizeInBytes = sizeof(LineVertex) * MAX_LINES * 2;
+    m_d3d12_line_vertex_buffer_view.StrideInBytes = sizeof(LineVertex);
 
     // Depth Stencil
     // Depth Stencil Descriptor Heap

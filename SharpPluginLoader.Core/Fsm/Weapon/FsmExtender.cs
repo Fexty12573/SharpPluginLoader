@@ -67,11 +67,13 @@ public static unsafe class FsmExtender
         };
     }
 
-    private static void LoadTransitionSetHook(nint as3Ptr, nint player, int set, TransitionMapping* map, int mapSize)
+    private static void LoadTransitionSetHook(nint as3Ptr, nint player, int set, nint mapPtr, int mapSize)
     {
+        var map = (TransitionMapping*)mapPtr;
+
         if (set != 1)
         {
-            _loadTransitionSetHook.Original(as3Ptr, player, set, map, mapSize);
+            _loadTransitionSetHook.Original(as3Ptr, player, set, mapPtr, mapSize);
             return;
         }
 
@@ -100,7 +102,7 @@ public static unsafe class FsmExtender
             };
         }
 
-        _loadTransitionSetHook.Original(as3Ptr, player, set, _customTransitionMap.Pointer, mapSize + totalCount);
+        _loadTransitionSetHook.Original(as3Ptr, player, set, _customTransitionMap.Address, mapSize + totalCount);
 
         var as3 = (As3*)as3Ptr;
 
@@ -115,29 +117,33 @@ public static unsafe class FsmExtender
         }
     }
 
-    private static int GetConditionIdHook(MtString** pstr)
+    private static int GetConditionIdHook(nint strs)
     {
+        var pstr = (MtString**)strs;
+
         if (pstr == null || *pstr == null || (*pstr)->Length == 0)
         {
-            return _getConditionIdHook.Original(pstr);
+            return _getConditionIdHook.Original(strs);
         }
 
-        return TransitionMap[WeaponType.None].TryGetValue((*pstr)->GetString(), out var transition) 
+        return TransitionMap[WeaponType.None].TryGetValue((*pstr)->GetString(), out var transition)
             ? transition.Id
-            : _getConditionIdHook.Original(pstr);
+            : _getConditionIdHook.Original(strs);
     }
 
-    private static int GetConditionIdWpHook(WeaponType type, MtString** pstr)
+    private static int GetConditionIdWpHook(WeaponType type, nint strs)
     {
-        if (pstr == null || *pstr == null || (*pstr)->Length == 0 || 
+        var pstr = (MtString**)strs;
+
+        if (pstr == null || *pstr == null || (*pstr)->Length == 0 ||
             !TransitionMap.TryGetValue(type, out var idMap)) // Should never happen
         {
-            return _getConditionIdWpHook.Original(type, pstr);
+            return _getConditionIdWpHook.Original(type, strs);
         }
 
-        return idMap.TryGetValue((*pstr)->GetString(), out var transition) 
+        return idMap.TryGetValue((*pstr)->GetString(), out var transition)
             ? transition.Id
-            : _getConditionIdWpHook.Original(type, pstr);
+            : _getConditionIdWpHook.Original(type, strs);
     }
 
     internal static void Initialize()
@@ -187,10 +193,9 @@ public static unsafe class FsmExtender
     private static MtDti? _baseTransitionDti;
     private static NativeArray<nint> _baseTransitionVtable;
 
-    private delegate int GetConditionIdDelegate(MtString** pstr);
-    private delegate int GetConditionIdWpDelegate(WeaponType type, MtString** pstr);
-    private delegate void LoadTransitionSetDelegate(nint as3, nint player, int set, 
-        TransitionMapping* map, int mapSize);
+    private delegate int GetConditionIdDelegate(nint strs);
+    private delegate int GetConditionIdWpDelegate(WeaponType type, nint strs);
+    private delegate void LoadTransitionSetDelegate(nint as3, nint player, int set, nint mapPtr, int mapSize);
 }
 
 

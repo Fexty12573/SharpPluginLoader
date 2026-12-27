@@ -98,8 +98,9 @@ public static unsafe class StartMenu
 
         _hoverOptionHook = Hook.Create<HoverOptionDelegate>(
             AddressRepository.Get("StartMenu:HoverOption"),
-            (gui, option) =>
+            (gui, optionPtr) =>
             {
+                var option = (MenuOption*)optionPtr;
                 if (option != null && Options.TryGetValue(option->ActionId, out var opt))
                 {
                     var key = opt.Clickable ? option->DescKey : option->DisabledDescKey;
@@ -109,7 +110,7 @@ public static unsafe class StartMenu
                     return;
                 }
 
-                _hoverOptionHook.Original(gui, option);
+                _hoverOptionHook.Original(gui, optionPtr);
             }
         );
 
@@ -275,7 +276,7 @@ public static unsafe class StartMenu
 
     private delegate void SelectOptionDelegate(nint gui, int idx, nint obj);
     private delegate byte IsOptionXDelegate(nint gui, int id);
-    private delegate void HoverOptionDelegate(nint gui, MenuOption* option);
+    private delegate void HoverOptionDelegate(nint gui, nint option);
 }
 
 /// <summary>

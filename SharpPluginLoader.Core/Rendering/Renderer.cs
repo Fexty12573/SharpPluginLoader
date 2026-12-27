@@ -42,15 +42,19 @@ namespace SharpPluginLoader.Core.Rendering
         /// <example>
         /// <code>
         ///     var texture = Renderer.LoadTexture("./path/to/texture.png");
-        ///     if (texture == TextureHandle.Invalid)
+        ///     if (texture == null)
         ///         // handle error
         ///     ...
         ///     ImGui.Image(texture, new Vector2(100, 100));
         /// </code>
         /// </example>
-        public static TextureHandle LoadTexture(string path, out uint width, out uint height)
+        public static TextureHandle? LoadTexture(string path, out uint width, out uint height)
         {
-            return new TextureHandle(InternalCalls.LoadTexture(path, out width, out height));
+            nint handle = InternalCalls.LoadTexture(path, out width, out height);
+            if (handle == 0)
+                return null;
+
+            return new TextureHandle(handle);
         }
 
         /// <summary>

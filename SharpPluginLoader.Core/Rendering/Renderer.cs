@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using SharpPluginLoader.Core.Diagnostics;
 
 namespace SharpPluginLoader.Core.Rendering
 {
@@ -158,43 +159,59 @@ namespace SharpPluginLoader.Core.Rendering
         [UnmanagedCallersOnly]
         internal static unsafe int GetCustomFonts(CustomFontNative** fonts)
         {
-            if (_fontsSubmitted)
+            try
             {
-                *fonts = null;
-                return 0;
-            }
+                if (_fontsSubmitted)
+                {
+                    *fonts = null;
+                    return 0;
+                }
 
-            *fonts = CustomFonts.Pointer;
-            return CustomFonts.Length;
+                *fonts = CustomFonts.Pointer;
+                return CustomFonts.Length;
+            }
+            catch (Exception e)
+            {
+                EntryPointGuard.Report(e, "Renderer.GetCustomFonts");
+                throw;
+            }
         }
 
         [UnmanagedCallersOnly]
         internal static unsafe void ResolveCustomFonts()
         {
-            if (_fontsSubmitted)
+            try
             {
-                return;
-            }
-
-            foreach (var font in CustomFonts)
-            {
-                var name = Utf8StringMarshaller.ConvertToManaged(font.Name);
-                if (name is null)
+                if (_fontsSubmitted)
                 {
-                    Log.Error("Failed to convert font name to managed string.");
-                    continue;
+                    return;
                 }
 
-                Fonts[name] = font.Font;
+                foreach (var font in CustomFonts)
+                {
+                    var name = Utf8StringMarshaller.ConvertToManaged(font.Name);
+                    if (name is null)
+                    {
+                        Log.Error("Failed to convert font name to managed string.");
+                        continue;
+                    }
 
-                Utf8StringMarshaller.Free(font.Name);
-                Utf8StringMarshaller.Free(font.Path);
+                    Fonts[name] = font.Font;
 
-                MemoryUtil.Free(font.Config);
+                    Utf8StringMarshaller.Free(font.Name);
+                    Utf8StringMarshaller.Free(font.Path);
+
+                    MemoryUtil.Free(font.Config);
+                }
+
+                CustomFonts.Dispose();
+                _fontsSubmitted = true;
             }
-
-            CustomFonts.Dispose();
-            _fontsSubmitted = true;
+            catch (Exception e)
+            {
+                EntryPointGuard.Report(e, "Renderer.ResolveCustomFonts");
+                throw;
+            }
         }
 
         private static unsafe void SaveConfig()
@@ -214,331 +231,363 @@ namespace SharpPluginLoader.Core.Rendering
         [UnmanagedCallersOnly]
         internal static unsafe nint Initialize(Size viewportSize, Size windowSize, byte d3d12, LoaderGuiConfig* config)
         {
-            IsDirectX12 = d3d12 != 0;
-
-            string? keyStr = Utf8StringMarshaller.ConvertToManaged(config->MenuKey);
-            if (keyStr != null && Enum.TryParse<Key>(keyStr, out var key))
+            try
             {
-                _menuKey = key;
-                _menuKeyStr = keyStr;
-            }
-            else
-            {
-                Log.Warn($"Invalid menu key: {keyStr}, falling back to {DefaultMenuKey}");
-            }
+                IsDirectX12 = d3d12 != 0;
 
-            _viewportSize = new Vector2(viewportSize.Width, viewportSize.Height);
-            _windowSize = new Vector2(windowSize.Width, windowSize.Height);
-            Log.Debug($"""
-                       Initializing Renderer with
-                           Viewport Size: {viewportSize.Width}x{viewportSize.Height}
-                           Window Size: {windowSize.Width}x{windowSize.Height}
-                       """);
-
-            _mousePosScalingFactor = new Vector2(
-                _viewportSize.X / _windowSize.X,
-                _viewportSize.Y / _windowSize.Y
-            );
-
-            if (ImGui.GetCurrentContext() != 0)
-                return ImGui.GetCurrentContext();
-
-            ImGui.CreateContext();
-            var io = ImGui.GetIO();
-            io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
-            // Set NavNoCaptureKeyboard because it doesn't include ctrl+tab and handle it by
-            // checking io.NavActive when deciding to block keyboard or not.
-            io.ConfigFlags |= ImGuiConfigFlags.NavNoCaptureKeyboard;
-
-            _viewportsEnabled = config->Viewports;
-            if (_viewportsEnabled)
-            {
-                io.ConfigFlags |= ImGuiConfigFlags.ViewportsEnable;
-            }
-            if (config->KeyboardNavigation)
-            {
-                io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
-            }
-
-            io.FontGlobalScale = config->FontScale;
-            _baseAlpha = config->WindowTransparency;
-
-            SetupImGuiStyle();
-
-            var sMhMouse = SingletonManager.GetSingleton("sMhMouse");
-            if (sMhMouse is not null)
-            {
-                _mouseUpdateHook = Hook.Create<MouseUpdateDelegate>(sMhMouse.GetVirtualFunction(6), m =>
+                string? keyStr = Utf8StringMarshaller.ConvertToManaged(config->MenuKey);
+                if (keyStr != null && Enum.TryParse<Key>(keyStr, out var key))
                 {
-                    var anyFocused = ImGui.IsWindowFocused(ImGuiFocusedFlags.AnyWindow);
-                    var anyHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow);
-
-                    if (anyFocused || anyHovered)
-                    {
-                        // Tell the game to not reset the cursor to the middle of the screen
-                        // when Camera Mouse Controls are on.
-                        // MonsterHunterWorld.exe+4898F0 - cmp [rax+000147A8],r15b(0)
-                        MemoryUtil.GetRef<byte>(Gui.SingletonInstance.Instance + 0x147A8) = 0x1;
-                    }
-
-                    _mouseUpdateHook.Original(m);
-
-                    if (anyFocused || anyHovered)
-                    {
-                        MemoryUtil.GetRef<int>(m + 0x17C) = 0; // Scroll wheel.
-                    }
-
-                    if (anyFocused)
-                    {
-                        // Zero mouse delta used for camera movement.
-                        MemoryUtil.GetRef<ulong>(m + 0xFC) = 0L; // dX(int), dY(int).
-                        MemoryUtil.GetRef<byte>(m + 0x108) = 0x0; // Combat.
-                        MemoryUtil.GetRef<byte>(m + 0x188) = 0x0; // Menu.
-                        MemoryUtil.GetRef<byte>(m + 0x194) = 0x0; // Dialogue.
-                        _lastUpdateHadFocus = true;
-                    }
-                    else if (anyHovered || _lastUpdateHadFocus)
-                    {
-                        // Block mouse1 clicks. Use _lastUpdateHadFocus to more consistently block
-                        // a click used to unfocus the ImGui window.
-                        ref byte m1Combat = ref MemoryUtil.GetRef<byte>(m + 0x108);
-                        ref byte m1Menu = ref MemoryUtil.GetRef<byte>(m + 0x188);
-                        ref byte m1Dialogue = ref MemoryUtil.GetRef<byte>(m + 0x194);
-                        if ((m1Combat & 0x1) == 0 && (m1Menu & 0x1) == 0 && (m1Dialogue & 0x1) == 0) // Wait for release.
-                        {
-                            _lastUpdateHadFocus = false;
-                        }
-                        m1Combat &= 0xFE;
-                        m1Menu &= 0xFE;
-                        m1Dialogue &= 0xFE;
-                    }
-                });
-            }
-
-            var sMhKeyboard = SingletonManager.GetSingleton("sMhKeyboard");
-            if (sMhKeyboard is not null)
-            {
-                _keyboardUpdateHook = Hook.Create<KeyboardUpdateDelegate>(AddressRepository.Get("Keyboard:WriteInput"), (kb, kbState) =>
+                    _menuKey = key;
+                    _menuKeyStr = keyStr;
+                }
+                else
                 {
-                    _keyboardUpdateHook.Original(kb, kbState);
+                    Log.Warn($"Invalid menu key: {keyStr}, falling back to {DefaultMenuKey}");
+                }
 
-                    if (_lastUpdateHadKeyboard)
+                _viewportSize = new Vector2(viewportSize.Width, viewportSize.Height);
+                _windowSize = new Vector2(windowSize.Width, windowSize.Height);
+                Log.Debug($"""
+                           Initializing Renderer with
+                               Viewport Size: {viewportSize.Width}x{viewportSize.Height}
+                               Window Size: {windowSize.Width}x{windowSize.Height}
+                           """);
+
+                _mousePosScalingFactor = new Vector2(
+                    _viewportSize.X / _windowSize.X,
+                    _viewportSize.Y / _windowSize.Y
+                );
+
+                if (ImGui.GetCurrentContext() != 0)
+                    return ImGui.GetCurrentContext();
+
+                ImGui.CreateContext();
+                var io = ImGui.GetIO();
+                io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+                // Set NavNoCaptureKeyboard because it doesn't include ctrl+tab and handle it by
+                // checking io.NavActive when deciding to block keyboard or not.
+                io.ConfigFlags |= ImGuiConfigFlags.NavNoCaptureKeyboard;
+
+                _viewportsEnabled = config->Viewports;
+                if (_viewportsEnabled)
+                {
+                    io.ConfigFlags |= ImGuiConfigFlags.ViewportsEnable;
+                }
+                if (config->KeyboardNavigation)
+                {
+                    io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
+                }
+
+                io.FontGlobalScale = config->FontScale;
+                _baseAlpha = config->WindowTransparency;
+
+                SetupImGuiStyle();
+
+                var sMhMouse = SingletonManager.GetSingleton("sMhMouse");
+                if (sMhMouse is not null)
+                {
+                    _mouseUpdateHook = Hook.Create<MouseUpdateDelegate>(sMhMouse.GetVirtualFunction(6), m =>
                     {
-                        // Block Escape/Enter if they were presumably used to exit an input field.
-                        // If for some reason the menu key is being held here, this will supersede it
-                        // and cause the menu to be re-toggled on the release of Escape or Enter.
-                        if (Input.IsDown(Key.Escape))
-                        {
-                            _waitForRelease = Key.Escape;
-                        }
-                        else if (Input.IsDown(Key.Enter))
-                        {
-                            _waitForRelease = Key.Enter;
-                        }
-                    }
+                        var anyFocused = ImGui.IsWindowFocused(ImGuiFocusedFlags.AnyWindow);
+                        var anyHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow);
 
-                    if (_waitForRelease == null)
+                        if (anyFocused || anyHovered)
+                        {
+                            // Tell the game to not reset the cursor to the middle of the screen
+                            // when Camera Mouse Controls are on.
+                            // MonsterHunterWorld.exe+4898F0 - cmp [rax+000147A8],r15b(0)
+                            MemoryUtil.GetRef<byte>(Gui.SingletonInstance.Instance + 0x147A8) = 0x1;
+                        }
+
+                        _mouseUpdateHook.Original(m);
+
+                        if (anyFocused || anyHovered)
+                        {
+                            MemoryUtil.GetRef<int>(m + 0x17C) = 0; // Scroll wheel.
+                        }
+
+                        if (anyFocused)
+                        {
+                            // Zero mouse delta used for camera movement.
+                            MemoryUtil.GetRef<ulong>(m + 0xFC) = 0L; // dX(int), dY(int).
+                            MemoryUtil.GetRef<byte>(m + 0x108) = 0x0; // Combat.
+                            MemoryUtil.GetRef<byte>(m + 0x188) = 0x0; // Menu.
+                            MemoryUtil.GetRef<byte>(m + 0x194) = 0x0; // Dialogue.
+                            _lastUpdateHadFocus = true;
+                        }
+                        else if (anyHovered || _lastUpdateHadFocus)
+                        {
+                            // Block mouse1 clicks. Use _lastUpdateHadFocus to more consistently block
+                            // a click used to unfocus the ImGui window.
+                            ref byte m1Combat = ref MemoryUtil.GetRef<byte>(m + 0x108);
+                            ref byte m1Menu = ref MemoryUtil.GetRef<byte>(m + 0x188);
+                            ref byte m1Dialogue = ref MemoryUtil.GetRef<byte>(m + 0x194);
+                            if ((m1Combat & 0x1) == 0 && (m1Menu & 0x1) == 0 && (m1Dialogue & 0x1) == 0) // Wait for release.
+                            {
+                                _lastUpdateHadFocus = false;
+                            }
+                            m1Combat &= 0xFE;
+                            m1Menu &= 0xFE;
+                            m1Dialogue &= 0xFE;
+                        }
+                    });
+                }
+
+                var sMhKeyboard = SingletonManager.GetSingleton("sMhKeyboard");
+                if (sMhKeyboard is not null)
+                {
+                    _keyboardUpdateHook = Hook.Create<KeyboardUpdateDelegate>(AddressRepository.Get("Keyboard:WriteInput"), (kb, kbState) =>
                     {
-                        // Block the key used to bring up the menu.
-                        if (Input.IsDown(_menuKey))
-                        {
-                            _showMenu = !_showMenu;
-                            if (!_showMenu && _optionsChanged)
-                            {
-                                SaveConfig();
-                                _optionsChanged = false;
-                            }
-                            _waitForRelease = _menuKey;
-                        }
-#if DEBUG
-                        else if (Input.IsDown(_demoKey))
-                        {
-                            _showDemo = !_showDemo;
-                            _waitForRelease = _demoKey;
-                        }
-#endif
-                    }
+                        _keyboardUpdateHook.Original(kb, kbState);
 
-                    unsafe
-                    {
-                        KeyboardState* state = (KeyboardState*)kbState;
-
-                        if (_waitForRelease != null)
-                        {
-                            byte* vkTable = (byte*)(kb + 0x38);
-                            byte vk = vkTable[(int)_waitForRelease];
-                            uint vkMask = 1u << (vk & 0x1F);
-                            // No longer down = Released.
-                            if ((state->On[vk >> 5] & vkMask) == 0)
-                            {
-                                _waitForRelease = null;
-                            }
-                            else
-                            {
-                                // On the update a key is first "Down", it seems to only be set in
-                                // KeyboardState::On. So negating that should effectively block it.
-                                state->On[vk >> 5] &= ~vkMask;
-                            }
-                        }
-
-                        var io = ImGui.GetIO();
-                        _lastUpdateHadKeyboard = io.WantCaptureKeyboard || io.NavActive;
                         if (_lastUpdateHadKeyboard)
                         {
-                            NativeMemory.Clear((byte*)state, (nuint)Marshal.SizeOf<KeyboardState>());
+                            // Block Escape/Enter if they were presumably used to exit an input field.
+                            // If for some reason the menu key is being held here, this will supersede it
+                            // and cause the menu to be re-toggled on the release of Escape or Enter.
+                            if (Input.IsDown(Key.Escape))
+                            {
+                                _waitForRelease = Key.Escape;
+                            }
+                            else if (Input.IsDown(Key.Enter))
+                            {
+                                _waitForRelease = Key.Enter;
+                            }
                         }
-                    }
-                });
+
+                        if (_waitForRelease == null)
+                        {
+                            // Block the key used to bring up the menu.
+                            if (Input.IsDown(_menuKey))
+                            {
+                                _showMenu = !_showMenu;
+                                if (!_showMenu && _optionsChanged)
+                                {
+                                    SaveConfig();
+                                    _optionsChanged = false;
+                                }
+                                _waitForRelease = _menuKey;
+                            }
+    #if DEBUG
+                            else if (Input.IsDown(_demoKey))
+                            {
+                                _showDemo = !_showDemo;
+                                _waitForRelease = _demoKey;
+                            }
+    #endif
+                        }
+
+                        unsafe
+                        {
+                            KeyboardState* state = (KeyboardState*)kbState;
+
+                            if (_waitForRelease != null)
+                            {
+                                byte* vkTable = (byte*)(kb + 0x38);
+                                byte vk = vkTable[(int)_waitForRelease];
+                                uint vkMask = 1u << (vk & 0x1F);
+                                // No longer down = Released.
+                                if ((state->On[vk >> 5] & vkMask) == 0)
+                                {
+                                    _waitForRelease = null;
+                                }
+                                else
+                                {
+                                    // On the update a key is first "Down", it seems to only be set in
+                                    // KeyboardState::On. So negating that should effectively block it.
+                                    state->On[vk >> 5] &= ~vkMask;
+                                }
+                            }
+
+                            var io = ImGui.GetIO();
+                            _lastUpdateHadKeyboard = io.WantCaptureKeyboard || io.NavActive;
+                            if (_lastUpdateHadKeyboard)
+                            {
+                                NativeMemory.Clear((byte*)state, (nuint)Marshal.SizeOf<KeyboardState>());
+                            }
+                        }
+                    });
+                }
+
+                Log.Debug("Renderer.Initialize");
+
+                return ImGui.GetCurrentContext();
             }
-
-            Log.Debug("Renderer.Initialize");
-
-            return ImGui.GetCurrentContext();
+            catch (Exception e)
+            {
+                EntryPointGuard.Report(e, "Renderer.Initialize");
+                throw;
+            }
         }
 
         [UnmanagedCallersOnly]
         internal static void Render()
         {
-            foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnRender))
-                plugin.OnRender();
+            try
+            {
+                foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnRender))
+                    plugin.OnRender();
+            }
+            catch (Exception e)
+            {
+                EntryPointGuard.Report(e, "Renderer.Render");
+                throw;
+            }
         }
 
         [UnmanagedCallersOnly]
         internal static unsafe nint ImGuiRender()
         {
-            var io = ImGui.GetIO();
-            var anyFocused = ImGui.IsWindowFocused(ImGuiFocusedFlags.AnyWindow);
-            var anyHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow);
-            io.MouseDrawCursor = anyFocused || anyHovered;
-            io.DisplaySize = _viewportSize;
-
-            if (_showMenu)
-                ImGui.GetStyle().Alpha = anyFocused ? _baseAlpha : Math.Max(_baseAlpha - 0.5f, 0.25f);
-
-            ImGui.NewFrame();
-            if (_showMenu)
+            try
             {
-                if (ImGui.Begin("SharpPluginLoader", ref _showMenu, ImGuiWindowFlags.MenuBar))
+                var io = ImGui.GetIO();
+                var anyFocused = ImGui.IsWindowFocused(ImGuiFocusedFlags.AnyWindow);
+                var anyHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow);
+                io.MouseDrawCursor = anyFocused || anyHovered;
+                io.DisplaySize = _viewportSize;
+
+                if (_showMenu)
+                    ImGui.GetStyle().Alpha = anyFocused ? _baseAlpha : Math.Max(_baseAlpha - 0.5f, 0.25f);
+
+                ImGui.NewFrame();
+                if (_showMenu)
                 {
-                    if (ImGui.BeginMenuBar())
+                    if (ImGui.Begin("SharpPluginLoader", ref _showMenu, ImGuiWindowFlags.MenuBar))
                     {
-                        if (ImGui.BeginMenu("Options"))
+                        if (ImGui.BeginMenuBar())
                         {
-                            Key parsedKey;
-                            bool typedKeyValid = Enum.TryParse<Key>(_menuKeyStr, true, out parsedKey);
-                            if (!typedKeyValid)
+                            if (ImGui.BeginMenu("Options"))
                             {
-                                ImGui.PushStyleColor(ImGuiCol.Text, 0xFF0000FF);
-                            }
-                            if (ImGui.InputText("Menu Key", ref _menuKeyStr, 12, ImGuiInputTextFlags.EnterReturnsTrue))
-                            {
-                                if (Enum.TryParse<Key>(_menuKeyStr, true, out parsedKey))
+                                Key parsedKey;
+                                bool typedKeyValid = Enum.TryParse<Key>(_menuKeyStr, true, out parsedKey);
+                                if (!typedKeyValid)
                                 {
-                                    _menuKey = parsedKey;
+                                    ImGui.PushStyleColor(ImGuiCol.Text, 0xFF0000FF);
+                                }
+                                if (ImGui.InputText("Menu Key", ref _menuKeyStr, 12, ImGuiInputTextFlags.EnterReturnsTrue))
+                                {
+                                    if (Enum.TryParse<Key>(_menuKeyStr, true, out parsedKey))
+                                    {
+                                        _menuKey = parsedKey;
+                                        _optionsChanged = true;
+                                    }
+                                }
+                                if (!typedKeyValid)
+                                {
+                                    ImGui.PopStyleColor();
+                                }
+
+                                bool keyboardNav = (io.ConfigFlags & ImGuiConfigFlags.NavEnableKeyboard) != 0;
+                                if (ImGui.Checkbox("Keyboard Navigation", ref keyboardNav))
+                                {
+                                    if (keyboardNav)
+                                    {
+                                        io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
+                                    }
+                                    else
+                                    {
+                                        io.ConfigFlags &= ~ImGuiConfigFlags.NavEnableKeyboard;
+                                    }
                                     _optionsChanged = true;
                                 }
-                            }
-                            if (!typedKeyValid)
-                            {
-                                ImGui.PopStyleColor();
-                            }
 
-                            bool keyboardNav = (io.ConfigFlags & ImGuiConfigFlags.NavEnableKeyboard) != 0;
-                            if (ImGui.Checkbox("Keyboard Navigation", ref keyboardNav))
-                            {
-                                if (keyboardNav)
+                                if (ImGui.SliderFloat("Font Scale",
+                                    ref io.FontGlobalScale,
+                                    0.5f, 2.0f, null, ImGuiSliderFlags.NoRoundToFormat))
                                 {
-                                    io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
+                                    _optionsChanged = true;
                                 }
-                                else
+
+                                if (ImGui.SliderFloat("Window Transparency",
+                                    ref _baseAlpha,
+                                    0.25f, 1.0f, null, ImGuiSliderFlags.NoRoundToFormat))
                                 {
-                                    io.ConfigFlags &= ~ImGuiConfigFlags.NavEnableKeyboard;
+                                    ImGui.GetStyle().DisabledAlpha = _baseAlpha;
+                                    _optionsChanged = true;
                                 }
-                                _optionsChanged = true;
-                            }
 
-                            if (ImGui.SliderFloat("Font Scale",
-                                ref io.FontGlobalScale,
-                                0.5f, 2.0f, null, ImGuiSliderFlags.NoRoundToFormat))
+                                if (ImGui.Checkbox("Multi-Viewport (Restart Required)", ref _viewportsEnabled))
+                                {
+                                    _optionsChanged = true;
+                                }
+
+                                ImGui.Checkbox("Draw Primitives as Wireframe",
+                                    ref MemoryUtil.AsRef(_renderingOptionPointers.DrawPrimitivesAsWireframe));
+
+                                ImGui.SliderFloat("Line Thickness",
+                                    ref MemoryUtil.AsRef(_renderingOptionPointers.LineThickness),
+                                    1.0f, 10.0f);
+
+                                ImGui.EndMenu();
+                            }
+                            else if (_optionsChanged)
                             {
-                                _optionsChanged = true;
+                                SaveConfig();
+                                _optionsChanged = false;
                             }
 
-                            if (ImGui.SliderFloat("Window Transparency",
-                                ref _baseAlpha,
-                                0.25f, 1.0f, null, ImGuiSliderFlags.NoRoundToFormat))
-                            {
-                                ImGui.GetStyle().DisabledAlpha = _baseAlpha;
-                                _optionsChanged = true;
-                            }
-
-                            if (ImGui.Checkbox("Multi-Viewport (Restart Required)", ref _viewportsEnabled))
-                            {
-                                _optionsChanged = true;
-                            }
-
-                            ImGui.Checkbox("Draw Primitives as Wireframe",
-                                ref MemoryUtil.AsRef(_renderingOptionPointers.DrawPrimitivesAsWireframe));
-
-                            ImGui.SliderFloat("Line Thickness",
-                                ref MemoryUtil.AsRef(_renderingOptionPointers.LineThickness),
-                                1.0f, 10.0f);
-
-                            ImGui.EndMenu();
-                        }
-                        else if (_optionsChanged)
-                        {
-                            SaveConfig();
-                            _optionsChanged = false;
+                            ImGui.EndMenuBar();
                         }
 
-                        ImGui.EndMenuBar();
-                    }
-
-                    foreach (var plugin in PluginManager.Instance.GetPlugins(pluginData => pluginData.OnImGuiRender))
-                    {
-                        if (plugin.PluginData.ImGuiWrappedInTreeNode)
+                        foreach (var plugin in PluginManager.Instance.GetPlugins(pluginData => pluginData.OnImGuiRender))
                         {
-                            if (ImGui.TreeNodeEx(plugin.Name,
-                                    ImGuiTreeNodeFlags.FramePadding | ImGuiTreeNodeFlags.SpanAvailWidth))
+                            if (plugin.PluginData.ImGuiWrappedInTreeNode)
+                            {
+                                if (ImGui.TreeNodeEx(plugin.Name,
+                                        ImGuiTreeNodeFlags.FramePadding | ImGuiTreeNodeFlags.SpanAvailWidth))
+                                {
+                                    plugin.OnImGuiRender();
+                                    ImGui.TreePop();
+                                }
+                            }
+                            else
                             {
                                 plugin.OnImGuiRender();
-                                ImGui.TreePop();
                             }
                         }
-                        else
-                        {
-                            plugin.OnImGuiRender();
-                        }
                     }
+
+                    ImGui.End();
                 }
 
-                ImGui.End();
+                foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnImGuiFreeRender))
+                    plugin.OnImGuiFreeRender();
+
+    #if DEBUG
+                if (_showDemo)
+                    ImGui.ShowDemoWindow(ref _showDemo);
+    #endif
+
+                ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 5.0f);
+                InternalCalls.RenderNotifications();
+                ImGui.PopStyleVar();
+
+                ImGui.EndFrame();
+                ImGui.Render();
+
+                return (nint)ImGui.GetDrawData().NativePtr;
             }
-
-            foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnImGuiFreeRender))
-                plugin.OnImGuiFreeRender();
-
-#if DEBUG
-            if (_showDemo)
-                ImGui.ShowDemoWindow(ref _showDemo);
-#endif
-
-            ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 5.0f);
-            InternalCalls.RenderNotifications();
-            ImGui.PopStyleVar();
-
-            ImGui.EndFrame();
-            ImGui.Render();
-
-            return (nint)ImGui.GetDrawData().NativePtr;
+            catch (Exception e)
+            {
+                EntryPointGuard.Report(e, "Renderer.ImGuiRender");
+                throw;
+            }
         }
 
         [UnmanagedCallersOnly]
         internal static unsafe void CreateShader(ShaderInfo* info)
         {
-            foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnCreateShader))
-                plugin.OnCreateShader(info);
+            try
+            {
+                foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnCreateShader))
+                    plugin.OnCreateShader(info);
+            }
+            catch (Exception e)
+            {
+                EntryPointGuard.Report(e, "Renderer.CreateShader");
+                throw;
+            }
         }
 
         internal static void Shutdown()
@@ -550,7 +599,15 @@ namespace SharpPluginLoader.Core.Rendering
         [UnmanagedCallersOnly]
         internal static unsafe void SetRenderingOptions(RenderingOptionPointers* pointers)
         {
-            _renderingOptionPointers = *pointers;
+            try
+            {
+                _renderingOptionPointers = *pointers;
+            }
+            catch (Exception e)
+            {
+                EntryPointGuard.Report(e, "Renderer.SetRenderingOptions");
+                throw;
+            }
         }
 
         private static void SetupImGuiStyle()

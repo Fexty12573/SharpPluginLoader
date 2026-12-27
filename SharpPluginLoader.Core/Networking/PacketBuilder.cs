@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using SharpPluginLoader.Core.Memory;
+using SharpPluginLoader.Core.Diagnostics;
 
 namespace SharpPluginLoader.Core.Networking
 {
@@ -78,17 +79,33 @@ namespace SharpPluginLoader.Core.Networking
         [UnmanagedCallersOnly]
         private static int NativeGetSize(nint packet)
         {
-            return MemoryUtil.Read<int>(packet + 0x8);
+            try
+            {
+                return MemoryUtil.Read<int>(packet + 0x8);
+            }
+            catch (Exception e)
+            {
+                EntryPointGuard.Report(e, "PacketBuilder.NativeGetSize");
+                throw;
+            }
         }
 
         [UnmanagedCallersOnly]
         private static void NativeSerializer(nint packet, nint buffer)
         {
-            var src = (void*)(packet + 8 + 4 + 1); // Skip vtable + size + padding byte
-            var dst = (void*)MemoryUtil.Read<nint>(buffer + 0x48);
-            var size = (nuint)MemoryUtil.Read<int>(packet + 0x8);
+            try
+            {
+                var src = (void*)(packet + 8 + 4 + 1); // Skip vtable + size + padding byte
+                var dst = (void*)MemoryUtil.Read<nint>(buffer + 0x48);
+                var size = (nuint)MemoryUtil.Read<int>(packet + 0x8);
 
-            NativeMemory.Copy(src, dst, size);
+                NativeMemory.Copy(src, dst, size);
+            }
+            catch (Exception e)
+            {
+                EntryPointGuard.Report(e, "PacketBuilder.NativeSerializer");
+                throw;
+            }
         }
 
         static PacketBuilder()

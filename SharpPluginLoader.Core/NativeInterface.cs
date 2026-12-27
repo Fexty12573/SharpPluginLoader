@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using SharpPluginLoader.Core.Actions;
 using SharpPluginLoader.Core.Components;
+using SharpPluginLoader.Core.Diagnostics;
 using SharpPluginLoader.Core.Entities;
 using SharpPluginLoader.Core.Fsm.Weapon;
 using SharpPluginLoader.Core.Memory;
@@ -71,6 +72,19 @@ namespace SharpPluginLoader.Core
             GetManagedFunctionPointers((ManagedFunctionPointers*)pointers);
         }
 
+        private static void Guard(System.Action action, string entryPoint)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception e)
+            {
+                EntryPointGuard.Report(e, entryPoint);
+                throw;
+            }
+        }
+
         public static void Initialize()
         {
             try
@@ -130,40 +144,40 @@ namespace SharpPluginLoader.Core
             Log.Debug("[Core] Retrieved Function pointers");
         }
 
-        public static void Shutdown()
+        public static void Shutdown() => Guard(() =>
         {
             PluginManager.Instance.UnloadAllPlugins();
-        }
+        }, nameof(Shutdown));
 
-        public static void TriggerOnPreMain()
+        public static void TriggerOnPreMain() => Guard(() =>
         {
             PluginManager.Instance.LoadPlugins(PluginManager.DefaultPluginDirectory);
 
             // Invoke OnPreMain for even subscribers.
             PluginManager.Instance.InvokeOnPreMain();
-        }
+        }, nameof(TriggerOnPreMain));
 
-        public static void TriggerOnWinMain()
+        public static void TriggerOnWinMain() => Guard(() =>
         {
             PluginManager.Instance.InvokeOnWinMain();
-        }
+        }, nameof(TriggerOnWinMain));
 
-        public static void TriggerOnMhMainCtor()
+        public static void TriggerOnMhMainCtor() => Guard(() =>
         {
             SingletonManager.MapSingletons();
 
             PluginManager.Instance.InvokeOnLoad();
-        }
+        }, nameof(TriggerOnMhMainCtor));
 
-        public static void ReloadPlugins()
+        public static void ReloadPlugins() => Guard(() =>
         {
             PluginManager.Instance.ReloadPlugins(PluginManager.DefaultPluginDirectory);
-        }
+        }, nameof(ReloadPlugins));
 
-        public static void ReloadPlugin(string pluginName)
+        public static void ReloadPlugin(string pluginName) => Guard(() =>
         {
             PluginManager.Instance.ReloadPlugin(pluginName, true);
-        }
+        }, nameof(ReloadPlugin));
 
         public static nint FindCoreMethod(string typeName, string methodName)
         {
@@ -216,7 +230,15 @@ namespace SharpPluginLoader.Core
         [UnmanagedCallersOnly]
         public static void OnUpdate(float deltaTime)
         {
-            PluginManager.Instance.InvokeOnUpdate(deltaTime);
+            try
+            {
+                PluginManager.Instance.InvokeOnUpdate(deltaTime);
+            }
+            catch (Exception e)
+            {
+                EntryPointGuard.Report(e, "NativeInterface.OnUpdate");
+                throw;
+            }
         }
 
         private static void PlaceNativeDlls()

@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using SharpPluginLoader.Core.Memory;
 using SharpPluginLoader.Core.MtTypes;
+using SharpPluginLoader.Core.Diagnostics;
 
 namespace SharpPluginLoader.Core
 {
@@ -156,10 +157,18 @@ namespace SharpPluginLoader.Core
         [UnmanagedCallersOnly]
         private static unsafe void PropagateDialogResult(nint popup, nint unknown, DialogResult* result)
         {
-            Debug.Assert(DialogCallbacks.Count > 0);
+            try
+            {
+                Debug.Assert(DialogCallbacks.Count > 0);
 
-            var callback = DialogCallbacks.Dequeue();
-            callback(*result);
+                var callback = DialogCallbacks.Dequeue();
+                callback(*result);
+            }
+            catch (Exception e)
+            {
+                EntryPointGuard.Report(e, "Gui.PropagateDialogResult");
+                throw;
+            }
         }
 
         private static void ChatMessageSentHook(string message)

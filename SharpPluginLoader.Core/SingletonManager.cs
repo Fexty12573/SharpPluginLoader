@@ -1,6 +1,7 @@
 ﻿
 using System.Runtime.InteropServices;
 using SharpPluginLoader.Core.Memory;
+using SharpPluginLoader.Core.Diagnostics;
 
 namespace SharpPluginLoader.Core;
 
@@ -47,7 +48,15 @@ public static class SingletonManager
     [UnmanagedCallersOnly]
     internal static unsafe nint GetSingletonNative(sbyte* name)
     {
-        return GetSingleton(new string(name))?.Instance ?? 0;
+        try
+        {
+            return GetSingleton(new string(name))?.Instance ?? 0;
+        }
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "SingletonManager.GetSingletonNative");
+            throw;
+        }
     }
 
     internal static void MapSingletons()

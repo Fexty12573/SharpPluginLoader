@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using SharpPluginLoader.Core.Diagnostics;
 
 namespace SharpPluginLoader.Core.Rendering;
 
@@ -235,27 +236,43 @@ public static class Primitives
         ColoredLine** outLines, uint* lineCount,
         ColoredMesh** outMeshes, uint* meshCount)
     {
-        *outSpheres = Spheres.Pointer;
-        *outObbs = Obbs.Pointer;
-        *outCapsules = Capsules.Pointer;
-        *outLines = Lines.Pointer;
-        *outMeshes = Meshes.Pointer;
+        try
+        {
+            *outSpheres = Spheres.Pointer;
+            *outObbs = Obbs.Pointer;
+            *outCapsules = Capsules.Pointer;
+            *outLines = Lines.Pointer;
+            *outMeshes = Meshes.Pointer;
 
-        *sphereCount = (uint)_sphereIndex;
-        *obbCount = (uint)_obbIndex;
-        *capsuleCount = (uint)_capsuleIndex;
-        *lineCount = (uint)_lineIndex;
-        *meshCount = (uint)_meshIndex;
+            *sphereCount = (uint)_sphereIndex;
+            *obbCount = (uint)_obbIndex;
+            *capsuleCount = (uint)_capsuleIndex;
+            *lineCount = (uint)_lineIndex;
+            *meshCount = (uint)_meshIndex;
+        }
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "Primitives.RetrievePrimitives");
+            throw;
+        }
     }
 
     [UnmanagedCallersOnly]
     private static void ReleasePrimitives()
     {
-        _sphereIndex = 0;
-        _obbIndex = 0;
-        _capsuleIndex = 0;
-        _lineIndex = 0;
-        _meshIndex = 0;
+        try
+        {
+            _sphereIndex = 0;
+            _obbIndex = 0;
+            _capsuleIndex = 0;
+            _lineIndex = 0;
+            _meshIndex = 0;
+        }
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "Primitives.ReleasePrimitives");
+            throw;
+        }
     }
 
     private const int MaxPrimitives = 2048;

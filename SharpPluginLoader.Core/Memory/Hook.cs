@@ -1,5 +1,6 @@
 ﻿using Reloaded.Hooks;
 using Reloaded.Hooks.Definitions;
+using SharpPluginLoader.Core.Diagnostics;
 
 namespace SharpPluginLoader.Core.Memory
 {
@@ -34,6 +35,32 @@ namespace SharpPluginLoader.Core.Memory
             return Create(addr + offset, hook);
         }
 
+        /// <inheritdoc cref="Hook.Create{TFunction}(long, TFunction)"/>
+        /// <remarks>
+        /// This function creates the hook <i>without</i> exception logging. The overhead introduced
+        /// by exception logging is negligible so you should only use this function for hooks
+        /// that get called thousands of times per frame.
+        /// </remarks>
+        public static Hook<TFunction> CreateUnwrapped<TFunction>(long address, TFunction hook)
+        {
+            return new Hook<TFunction>(hook, address, false);
+        }
+
+        /// <inheritdoc cref="Hook.Create{TFunction}(string, int, TFunction)"/>
+        /// <remarks>
+        /// This function creates the hook <i>without</i> exception logging. The overhead introduced
+        /// by exception logging is negligible so you should only use this function for hooks
+        /// that get called thousands of times per frame.
+        /// </remarks>
+        public static Hook<TFunction>? CreateUnwrapped<TFunction>(string pattern, int offset, TFunction hook)
+        {
+            var addr = PatternScanner.FindFirst(Pattern.FromString(pattern));
+            if (addr == 0)
+                return null;
+
+            return CreateUnwrapped(addr + offset, hook);
+        }
+
         internal static object CreateHookLock = new();
     }
 
@@ -64,10 +91,15 @@ namespace SharpPluginLoader.Core.Memory
         public bool IsEnabled => _hook.IsHookEnabled;
 
         #region Internal
-        internal Hook(TFunction hook, long address)
+        internal Hook(TFunction hook, long address, bool logExceptions = true)
         {
             lock (Hook.CreateHookLock)
             {
+                if (logExceptions)
+                {
+                    hook = EntryPointGuard.Wrap(hook, $"Hook {typeof(TFunction).Name} @ 0x{address:X}");
+                }
+
                 _hook = ReloadedHooks.Instance.CreateHook(hook, address).Activate();
             }
         }

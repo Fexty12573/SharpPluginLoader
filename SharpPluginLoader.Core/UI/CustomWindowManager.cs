@@ -3,6 +3,7 @@ using SharpPluginLoader.Core.UI.Instances;
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using SharpPluginLoader.Core.Diagnostics;
 
 namespace SharpPluginLoader.Core.UI;
 
@@ -329,111 +330,191 @@ internal static unsafe class CustomWindowManager
     [UnmanagedCallersOnly]
     private static nint Destructor(nint instance, uint flags)
     {
-        lock (Lock)
+        try
         {
-            LayoutPaths.TryRemove(instance, out _);
-            OrphanedWindows.Remove(instance);
+            lock (Lock)
+            {
+                LayoutPaths.TryRemove(instance, out _);
+                OrphanedWindows.Remove(instance);
 
-            if (NativeWindows.TryRemove(instance, out var window))
-                Detach(window);
+                if (NativeWindows.TryRemove(instance, out var window))
+                    Detach(window);
+            }
+
+            return _baseDestructor(instance, flags);
         }
-
-        return _baseDestructor(instance, flags);
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "CustomWindowManager.Destructor");
+            throw;
+        }
     }
 
     [UnmanagedCallersOnly]
     private static nint GetLayoutPath(nint instance)
     {
-        return LayoutPaths.GetValueOrDefault(instance);
+        try
+        {
+            return LayoutPaths.GetValueOrDefault(instance);
+        }
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "CustomWindowManager.GetLayoutPath");
+            throw;
+        }
     }
 
     [UnmanagedCallersOnly]
     private static void SetResource(nint instance, nint resource)
     {
-        _baseSetResource(instance, resource);
-
-        MemoryUtil.GetRef<long>(instance + 0x1370) = 0;
-
-        var layout = MemoryUtil.Read<nint>(instance + 0x290);
-        if (layout == 0)
-            return;
-
-        var file = MemoryUtil.Read<nint>(layout + 0xA8);
-        var count = MemoryUtil.Read<int>(file + 0x44);
-        var entries = MemoryUtil.Read<nint>(file + 0xD8);
-        var instances = MemoryUtil.Read<nint>(instance + 0x2A0);
-        var registered = 0;
-
-        for (var i = 0; i < count; i++)
+        try
         {
-            var dti = MtDti.OfMtObject(MemoryUtil.Read<nint>(instances + i * sizeof(nint)));
-            if (dti is null || !dti.InheritsFrom("cGUIInstInput"))
-                continue;
+            _baseSetResource(instance, resource);
 
-            if (registered++ == MaxInputs)
-            {
-                Log.Warn($"[CustomWindow] The layout has more than {MaxInputs} input instances, the others won't get any input");
+            MemoryUtil.GetRef<long>(instance + 0x1370) = 0;
+
+            var layout = MemoryUtil.Read<nint>(instance + 0x290);
+            if (layout == 0)
                 return;
-            }
 
-            RegisterInput.Invoke(instance, MemoryUtil.Read<nint>(entries + i * 0x38 + 0x18), 0);
+            var file = MemoryUtil.Read<nint>(layout + 0xA8);
+            var count = MemoryUtil.Read<int>(file + 0x44);
+            var entries = MemoryUtil.Read<nint>(file + 0xD8);
+            var instances = MemoryUtil.Read<nint>(instance + 0x2A0);
+            var registered = 0;
+
+            for (var i = 0; i < count; i++)
+            {
+                var dti = MtDti.OfMtObject(MemoryUtil.Read<nint>(instances + i * sizeof(nint)));
+                if (dti is null || !dti.InheritsFrom("cGUIInstInput"))
+                    continue;
+
+                if (registered++ == MaxInputs)
+                {
+                    Log.Warn($"[CustomWindow] The layout has more than {MaxInputs} input instances, the others won't get any input");
+                    return;
+                }
+
+                RegisterInput.Invoke(instance, MemoryUtil.Read<nint>(entries + i * 0x38 + 0x18), 0);
+            }
+        }
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "CustomWindowManager.SetResource");
+            throw;
         }
     }
 
     [UnmanagedCallersOnly]
     private static void OnLayoutLoaded(nint instance)
     {
-        if (NativeWindows.TryGetValue(instance, out var window))
-            window.LayoutLoaded = true;
+        try
+        {
+            if (NativeWindows.TryGetValue(instance, out var window))
+                window.LayoutLoaded = true;
+        }
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "CustomWindowManager.OnLayoutLoaded");
+            throw;
+        }
     }
 
     [UnmanagedCallersOnly]
     private static void OnMove(nint instance)
     {
-        if (!NativeWindows.TryGetValue(instance, out var window) || !window.Info.BlocksGameInput)
-            return;
+        try
+        {
+            if (!NativeWindows.TryGetValue(instance, out var window) || !window.Info.BlocksGameInput)
+                return;
 
-        // This only lasts for the current frame. The game's windows do it here too, under the same condition
-        if ((MemoryUtil.Read<uint>(instance + 0x2298) & 0x80000011) != 0)
-            BlockGameInput.Invoke(SingletonManager.GetSingleton("sMhSteamController")!.Instance, 0, 0);
+            // This only lasts for the current frame. The game's windows do it here too, under the same condition
+            if ((MemoryUtil.Read<uint>(instance + 0x2298) & 0x80000011) != 0)
+                BlockGameInput.Invoke(SingletonManager.GetSingleton("sMhSteamController")!.Instance, 0, 0);
+        }
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "CustomWindowManager.OnMove");
+            throw;
+        }
     }
 
     [UnmanagedCallersOnly]
     private static void FinishClose(nint instance)
     {
-        _baseFinishClose(instance);
-        WindowGuides.Clear(instance);
-
-        lock (Lock)
+        try
         {
-            if (NativeWindows.TryGetValue(instance, out var window))
-                SetClosed(window);
+            _baseFinishClose(instance);
+            WindowGuides.Clear(instance);
+
+            lock (Lock)
+            {
+                if (NativeWindows.TryGetValue(instance, out var window))
+                    SetClosed(window);
+            }
+        }
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "CustomWindowManager.FinishClose");
+            throw;
         }
     }
 
     [UnmanagedCallersOnly]
     private static void OnDecide(nint input, nint index, nint button)
     {
-        // Queue input events so callbacks can run on the main thread
-        InputEvents.Enqueue(new InputEvent(InputEventType.Decide, input, (int)index));
+        try
+        {
+            // Queue input events so callbacks can run on the main thread
+            InputEvents.Enqueue(new InputEvent(InputEventType.Decide, input, (int)index));
+        }
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "CustomWindowManager.OnDecide");
+            throw;
+        }
     }
 
     [UnmanagedCallersOnly]
     private static void OnCancel(nint input, nint index, nint button)
     {
-        InputEvents.Enqueue(new InputEvent(InputEventType.Cancel, input, (int)index));
+        try
+        {
+            InputEvents.Enqueue(new InputEvent(InputEventType.Cancel, input, (int)index));
+        }
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "CustomWindowManager.OnCancel");
+            throw;
+        }
     }
 
     [UnmanagedCallersOnly]
     private static void OnAction(nint input, int slot, int index, nint button)
     {
-        InputEvents.Enqueue(new InputEvent(InputEventType.Action, input, index, Slot: slot));
+        try
+        {
+            InputEvents.Enqueue(new InputEvent(InputEventType.Action, input, index, Slot: slot));
+        }
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "CustomWindowManager.OnAction");
+            throw;
+        }
     }
 
     [UnmanagedCallersOnly]
     private static void OnCursorMoved(nint input, int oldIndex, int newIndex, nint oldButton, nint newButton)
     {
-        InputEvents.Enqueue(new InputEvent(InputEventType.CursorMoved, input, newIndex, OldIndex: oldIndex));
+        try
+        {
+            InputEvents.Enqueue(new InputEvent(InputEventType.CursorMoved, input, newIndex, OldIndex: oldIndex));
+        }
+        catch (Exception e)
+        {
+            EntryPointGuard.Report(e, "CustomWindowManager.OnCursorMoved");
+            throw;
+        }
     }
 
     private readonly record struct InputEvent(InputEventType Type, nint NativeInput, int Index, int Slot = 0, int OldIndex = 0);

@@ -45,7 +45,12 @@ namespace SharpPluginLoader.Core
 
         private unsafe nint* Data => (nint*)Get<nint>(0x18);
 
-        private unsafe ref nint ObjectAt(int index)
+        /// <summary>
+        /// Does a direct lookup in the array without bounds checking.
+        /// </summary>
+        /// <param name="index">The index of the object to retrieve</param>
+        /// <returns>The address of the object at the given index</returns>
+        public unsafe ref nint ObjectAt(int index)
         {
             return ref Data[index];
         }
@@ -82,7 +87,7 @@ namespace SharpPluginLoader.Core
         public void Push(T? item)
         {
             if (Length == Capacity)
-                Utility.ResizeArray(this, Capacity + Capacity / 2);
+                Utility.ResizeArray(this, Math.Max(4, Capacity + Capacity / 2));
 
             Length += 1;
             this[(int)Length - 1] = item;

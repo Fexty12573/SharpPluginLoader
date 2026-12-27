@@ -367,6 +367,7 @@ FodyWeavers.xsd
 
 # vcpkg install
 vcpkg_installed/
+vcpkg_cache/
 
 # Generated files from package-release.bat
 release-files/

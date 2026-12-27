@@ -23,28 +23,31 @@ jobs:
       # Path to the solution file relative to the root of the project.
       SOLUTION_FILE_PATH: ./mhw-cs-plugin-loader.slnx
 
-      # Allow vcpkg to install packages from the NuGet binary cache.
-      # Skipped for PRs from forks, since secrets aren't available there
-      USERNAME: Fexty12573
-      VCPKG_EXE: vcpkg
-      FEED_URL: https://nuget.pkg.github.com/Fexty12573/index.json
-      VCPKG_PAT_TOKEN: ${{ secrets.VCPKG_PAT_TOKEN }}
-      VCPKG_BINARY_SOURCES: >-
-        ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-            && 'clear;nuget,https://nuget.pkg.github.com/Fexty12573/index.json,read'
-            || 'clear;default,readwrite' }}
+      # Store vcpkg binary packages in a local folder, which is persisted using actions/cache.
+      # This needs no secrets, so it also works for PRs from forks.
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}\vcpkg_cache,readwrite
 
     steps:
-      - name: Export GitHub Actions cache environment variables
-        uses: actions/github-script@v8
-        with:
-          script: |
-            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
-            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
-
       - uses: actions/checkout@v6
         with:
           submodules: recursive
+
+      # The compiler version affects vcpkg's package hashes, so the runner image is part of the cache key.
+      - name: Prepare vcpkg cache
+        id: vcpkg_cache
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force vcpkg_cache
+          echo "image_version=$env:ImageVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v6
+        with:
+          path: vcpkg_cache
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'x64-windows-v143-static-md.cmake') }}-${{ steps.vcpkg_cache.outputs.image_version }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'x64-windows-v143-static-md.cmake') }}-
+            vcpkg-${{ runner.os }}-
 
       - name: Add msbuild to PATH
         uses: microsoft/setup-msbuild@v2
@@ -59,14 +62,6 @@ jobs:
       - name: Integrate vcpkg
         run: |
           vcpkg integrate install
-
-      - name: Add vcpkg nuget sources
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        shell: pwsh
-        run: |
-          .$(${{ env.VCPKG_EXE }} fetch nuget) `
-            setapikey "${{ secrets.VCPKG_PAT_TOKEN }}" `
-            -Source "${{ env.FEED_URL }}"
 
       - name: Generate cimgui project files
         run: |

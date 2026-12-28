@@ -27,6 +27,7 @@ NativePluginFramework::NativePluginFramework(CoreClr* coreclr, AddressRepository
     // TODO(andoryuuta): should this be a full "Module" instead?
     coreclr->add_internal_call("GetRepositoryAddress", get_repository_address);
     coreclr->add_internal_call("GetGameRevision", get_game_revision);
+    coreclr->add_internal_call("OnMainThread", on_main_thread);
     coreclr->upload_internal_calls();
     coreclr->initialize_core_assembly();
 }
@@ -40,6 +41,7 @@ void NativePluginFramework::trigger_on_win_main() {
 }
 
 void NativePluginFramework::trigger_on_mh_main_ctor() {
+    m_main_thread_id = GetCurrentThreadId();
     m_managed_functions.TriggerOnMhMainCtor();
 }
 
@@ -49,4 +51,8 @@ uintptr_t NativePluginFramework::get_repository_address(const char* name) {
 
 const char* NativePluginFramework::get_game_revision() {
     return s_instance->m_address_repository->get_game_revision();
+}
+
+bool NativePluginFramework::on_main_thread() {
+    return GetCurrentThreadId() == s_instance->m_main_thread_id;
 }

@@ -36,10 +36,15 @@ public:
     static uintptr_t get_repository_address(const char* name);
     static const char* get_game_revision();
 
+    static bool on_main_thread();
+
 private:
     std::vector<std::shared_ptr<NativeModule>> m_modules;
+
     ManagedFunctionPointers m_managed_functions;
     AddressRepository* m_address_repository = nullptr;
+
+    DWORD m_main_thread_id;
 
     static inline NativePluginFramework* s_instance = nullptr;
 };

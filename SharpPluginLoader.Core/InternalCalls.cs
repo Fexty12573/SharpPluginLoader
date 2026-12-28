@@ -47,6 +47,7 @@ namespace SharpPluginLoader.Core
 
         public static delegate* unmanaged<string, nint> GetRepositoryAddressPtr;
         public static delegate* unmanaged<sbyte*> GetGameRevisionPtr;
+        public static delegate* unmanaged<byte> OnMainThreadPtr;
 #pragma warning restore CS0649
 
         public static void QueueYesNoDialog(nint messagePtr) => QueueYesNoDialogPtr(messagePtr);
@@ -134,5 +135,7 @@ namespace SharpPluginLoader.Core
 
         public static string GetGameRevision() => new string(GetGameRevisionPtr());
         public const string UnknownRevision = "unknown";
+
+        public static bool OnMainThread() => OnMainThreadPtr() != 0;
     }
 }

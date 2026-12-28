@@ -450,6 +450,11 @@ void D3DModule::unload_texture(TextureHandle handle) {
 }
 
 TextureHandle D3DModule::register_texture(void* texture, void* srv) {
+    if (!NativePluginFramework::on_main_thread()) {
+        dlog::error("Cannot register texture from a thread other than the main thread");
+        return nullptr;
+    }
+
     const auto& self = NativePluginFramework::get_module<D3DModule>();
     if (!self->m_texture_manager) {
         dlog::error("Cannot register texture before first D3D present");

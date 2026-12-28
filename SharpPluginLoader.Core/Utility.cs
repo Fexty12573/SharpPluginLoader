@@ -91,6 +91,11 @@ namespace SharpPluginLoader.Core
             return sb.ToString();
         }
 
+        public static bool OnMainThread()
+        {
+            return InternalCalls.OnMainThread();
+        }
+
         static Utility()
         {
             var getEmIdStrFunc = PatternScanner.FindFirst(Pattern.FromString("E9 CA 00 00 00 48 8B 50 08 48 8D 44 24 20"));

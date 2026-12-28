@@ -104,11 +104,9 @@ void D3DModule::shutdown() {
 
 void D3DModule::common_initialize(const uintptr_t render_singleton) {
     const uintptr_t callIsD3D12 = PatternScanner::find_first(
-        Pattern::from_string("05 7D 14 00 4C 8B 8D D8 08 00 00 84 C0 0F B6 85 F0 08 00 00")
+        Pattern::from_string("E8 05 7D 14 00 4C 8B 8D D8 08 00 00 84 C0 0F B6 85 F0 08 00 00")
     );
-    // Resolve absolute address of relative call to isD3D12().
-    const auto offset = *(i32*)callIsD3D12;
-    const auto isD3D12 = (bool(*)())(callIsD3D12 + 4 + offset);
+    const auto isD3D12 = (bool(*)())(resolve_x86_relative_call(callIsD3D12));
     dlog::debug("Found cD3DRender::isD3D12 at {:p}", (void*)isD3D12);
 
     m_is_d3d12 = isD3D12();

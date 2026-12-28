@@ -1,5 +1,6 @@
 #include "PatternScan.h"
 
+#include <sstream>
 #include <algorithm>
 #include <Windows.h>
 #include <Psapi.h>

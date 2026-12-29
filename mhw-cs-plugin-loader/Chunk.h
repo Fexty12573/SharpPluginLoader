@@ -117,7 +117,7 @@ private:
         std::vector<u8> decompressed;
         uLong decomp_size = (u32)(decompressed_size * 1.5);
         decompressed.resize(decomp_size);
-        
+
         if (::uncompress(decompressed.data(), &decomp_size, data.data(), (u32)data.size()) != Z_OK) {
             throw std::runtime_error("Failed to decompress");
         }

@@ -115,7 +115,7 @@ private:
 
     std::unique_ptr<TextureManager> m_texture_manager;
 
-    static inline bool get_shader_info(ShaderInfo& info, uint32_t* dxbc) {
+    static inline bool get_shader_info(ShaderInfo& info, u32* dxbc) {
         if (!dxbc) return false;
         std::string hash = std::format("{:08x}-{:08x}-{:08x}-{:08x}", dxbc[1], dxbc[2], dxbc[3], dxbc[4]);
         std::memcpy(info.DxbcHash, hash.c_str(), 35);

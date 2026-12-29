@@ -681,14 +681,14 @@ HRESULT D3DModule::d3d12_create_graphics_pipeline_state_hook(ID3D12Device* devic
 
     ShaderInfo vs_info;
     ComPtr<ID3DBlob> vs_blob;
-    if (get_shader_info(vs_info, (uint32_t*)desc->VS.pShaderBytecode)) {
+    if (get_shader_info(vs_info, (u32*)desc->VS.pShaderBytecode)) {
         self->m_core_create_shader(&vs_info);
         maybe_prepare_replacement_shader(vs_info.Replacement, "vs_5_0", &((D3D12_GRAPHICS_PIPELINE_STATE_DESC*)desc)->VS, vs_blob.GetAddressOf());
     }
 
     ShaderInfo ps_info;
     ComPtr<ID3DBlob> ps_blob;
-    if (get_shader_info(ps_info, (uint32_t*)desc->PS.pShaderBytecode)) {
+    if (get_shader_info(ps_info, (u32*)desc->PS.pShaderBytecode)) {
         self->m_core_create_shader(&ps_info);
         maybe_prepare_replacement_shader(ps_info.Replacement, "ps_5_0", &((D3D12_GRAPHICS_PIPELINE_STATE_DESC*)desc)->PS, ps_blob.GetAddressOf());
     }
@@ -701,7 +701,7 @@ HRESULT D3DModule::d3d12_create_compute_pipeline_state_hook(ID3D12Device* device
 
     ShaderInfo cs_info;
     ComPtr<ID3DBlob> cs_blob;
-    if (get_shader_info(cs_info, (uint32_t*)desc->CS.pShaderBytecode)) {
+    if (get_shader_info(cs_info, (u32*)desc->CS.pShaderBytecode)) {
         self->m_core_create_shader(&cs_info);
         maybe_prepare_replacement_shader(cs_info.Replacement, "cs_5_0", &((D3D12_COMPUTE_PIPELINE_STATE_DESC*)desc)->CS, cs_blob.GetAddressOf());
     }
@@ -775,7 +775,7 @@ HRESULT D3DModule::d3d11_create_vertex_shader_hook(ID3D11Device* device, const v
     const auto self = NativePluginFramework::get_module<D3DModule>();
 
     ShaderInfo info;
-    get_shader_info(info, (uint32_t*)shader_bytecode);
+    get_shader_info(info, (u32*)shader_bytecode);
     self->m_core_create_shader(&info);
 
     ComPtr<ID3DBlob> blob;
@@ -792,7 +792,7 @@ HRESULT D3DModule::d3d11_create_pixel_shader_hook(ID3D11Device* device, const vo
     const auto self = NativePluginFramework::get_module<D3DModule>();
 
     ShaderInfo info;
-    get_shader_info(info, (uint32_t*)shader_bytecode);
+    get_shader_info(info, (u32*)shader_bytecode);
     self->m_core_create_shader(&info);
 
     ComPtr<ID3DBlob> blob;
@@ -809,7 +809,7 @@ HRESULT D3DModule::d3d11_create_compute_shader_hook(ID3D11Device* device, const 
     const auto self = NativePluginFramework::get_module<D3DModule>();
 
     ShaderInfo info;
-    get_shader_info(info, (uint32_t*)shader_bytecode);
+    get_shader_info(info, (u32*)shader_bytecode);
     self->m_core_create_shader(&info);
 
     ComPtr<ID3DBlob> blob;

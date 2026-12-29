@@ -123,11 +123,6 @@ bool is_main_game_security_init_cookie_call(uint64_t return_address) {
     return false;
 }
 
-// Helper function for parsing a x86 relative call instruction.
-uintptr_t resolve_x86_relative_call(uintptr_t call_address) {
-    return (call_address + 5) + *(int32_t*)(call_address + 1);
-}
-
 // The hooked GetSystemTimeAsFileTime function.
 // This function is called in many places, one of them being the
 // `__security_init_cookie` function that is used to setup the security token(s)
@@ -140,7 +135,7 @@ void hooked_get_system_time_as_file_time(LPFILETIME lpSystemTimeAsFileTime) {
         s_address_repository = new AddressRepository();
         s_address_repository->initialize();
 
-        const auto scrt_common_main_address = s_address_repository->get("Core::ScrtCommonMain");
+        uintptr_t scrt_common_main_address = s_address_repository->get("Core::ScrtCommonMain");
         if (scrt_common_main_address == 0) {
             dlog::error("[Preloader] Failed to find __scrt_common_main_seh address");
             return;
@@ -149,7 +144,7 @@ void hooked_get_system_time_as_file_time(LPFILETIME lpSystemTimeAsFileTime) {
 
         // We parse this one from the call to WinMain rather than searching for the WinMain code itself,
         // since that has changed drastically in previous patches (e.g. when they removed anti-debug stuff).
-        const auto winmain_call_address = s_address_repository->get("Core::WinMainCall");
+        uintptr_t winmain_call_address = s_address_repository->get("Core::WinMainCall");
         if (winmain_call_address == 0) {
             dlog::error("[Preloader] Failed to find WinMain call address");
             return;
@@ -157,7 +152,7 @@ void hooked_get_system_time_as_file_time(LPFILETIME lpSystemTimeAsFileTime) {
         uintptr_t winmain_address = resolve_x86_relative_call(winmain_call_address);
         dlog::debug("[Preloader] Resolved address for WinMain: 0x{:X}", winmain_address);
 
-        const auto mhmain_ctor_address = s_address_repository->get("Core::MhMainCtor");
+        uintptr_t mhmain_ctor_address = s_address_repository->get("Core::MhMainCtor");
         if (mhmain_ctor_address == 0) {
             dlog::error("[Preloader] Failed to find sMhMain::ctor address");
             return;

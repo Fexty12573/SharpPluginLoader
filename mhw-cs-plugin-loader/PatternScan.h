@@ -2,9 +2,12 @@
 
 #include "SharpPluginLoader.h"
 
-#include <sstream>
 #include <string>
 #include <vector>
+
+static inline uintptr_t resolve_x86_relative_call(uintptr_t call_address) {
+    return (call_address + 5) + *(i32*)(call_address + 1);
+}
 
 struct Pattern {
     struct Byte {

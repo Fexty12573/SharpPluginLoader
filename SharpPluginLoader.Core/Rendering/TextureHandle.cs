@@ -1,5 +1,4 @@
-﻿
-namespace SharpPluginLoader.Core.Rendering;
+﻿namespace SharpPluginLoader.Core.Rendering;
 
 /// <summary>
 /// Represents a texture handle that can be passed to ImGui.
@@ -15,36 +14,43 @@ namespace SharpPluginLoader.Core.Rendering;
 /// <item>For D3D12: A <c>D3D12_GPU_DESCRIPTOR_HANDLE</c></item>
 /// </list>
 /// </remarks>
-public readonly struct TextureHandle(nint handle) : IEquatable<TextureHandle>, IDisposable
+public class TextureHandle(nint handle) : IEquatable<TextureHandle>, IDisposable
 {
     private readonly nint _handle = handle;
 
-    public static implicit operator TextureHandle(nint handle) => new(handle);
     public static implicit operator nint(TextureHandle handle) => handle._handle;
-
-    /// <summary>
-    /// An invalid texture handle.
-    /// </summary>
-    public static TextureHandle Invalid => new(nint.Zero);
 
     #region Equality Operators
 
-    public override bool Equals(object? obj) => obj is TextureHandle h && Equals(h);
-    public bool Equals(TextureHandle other) => _handle == other._handle;
+    public bool Equals(TextureHandle? other) => other is not null && _handle == other._handle;
+    public override bool Equals(object? obj) => Equals(obj as TextureHandle);
 
-    public static bool operator ==(TextureHandle left, TextureHandle right) => left._handle == right._handle;
-    public static bool operator !=(TextureHandle left, TextureHandle right) => left._handle != right._handle;
-    public static bool operator ==(TextureHandle left, nint right) => left._handle == right;
-    public static bool operator !=(TextureHandle left, nint right) => left._handle != right;
-    public static bool operator ==(nint left, TextureHandle right) => left == right._handle;
-    public static bool operator !=(nint left, TextureHandle right) => left != right._handle;
+    public static bool operator ==(TextureHandle? left, TextureHandle? right)
+    {
+        if (left is null)
+            return right is null;
+
+        return left.Equals(right);
+    }
+    public static bool operator !=(TextureHandle? left, TextureHandle? right) => !(left == right);
 
     #endregion
 
     public override int GetHashCode() => _handle.GetHashCode();
 
-    public void Dispose()
+    private void ReleaseUnmanagedResources()
     {
         InternalCalls.UnloadTexture(_handle);
+    }
+
+    public void Dispose()
+    {
+        ReleaseUnmanagedResources();
+        GC.SuppressFinalize(this);
+    }
+
+    ~TextureHandle()
+    {
+        ReleaseUnmanagedResources();
     }
 }

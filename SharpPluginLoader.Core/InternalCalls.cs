@@ -39,7 +39,7 @@ namespace SharpPluginLoader.Core
 
         public static delegate* unmanaged<string, out uint, out uint, nint> LoadTexturePtr;
         public static delegate* unmanaged<nint, void> UnloadTexturePtr;
-        public static delegate* unmanaged<nint, nint> RegisterTexturePtr;
+        public static delegate* unmanaged<nint, nint, nint> RegisterTexturePtr;
 
         public static delegate* unmanaged<ShaderReplacement*, byte*, int, void> AllocateShaderReplacementPtr;
 
@@ -47,6 +47,7 @@ namespace SharpPluginLoader.Core
 
         public static delegate* unmanaged<string, nint> GetRepositoryAddressPtr;
         public static delegate* unmanaged<sbyte*> GetGameRevisionPtr;
+        public static delegate* unmanaged<byte> OnMainThreadPtr;
 #pragma warning restore CS0649
 
         public static void QueueYesNoDialog(nint messagePtr) => QueueYesNoDialogPtr(messagePtr);
@@ -124,7 +125,7 @@ namespace SharpPluginLoader.Core
 
         public static void UnloadTexture(nint texture) => UnloadTexturePtr(texture);
 
-        public static nint RegisterTexture(nint texture) => RegisterTexturePtr(texture);
+        public static nint RegisterTexture(nint texture, nint srv) => RegisterTexturePtr(texture, srv);
 
         public static void AllocateShaderReplacement(ShaderReplacement* re, byte* source, int length) => AllocateShaderReplacementPtr(re, source, length);
 
@@ -134,5 +135,7 @@ namespace SharpPluginLoader.Core
 
         public static string GetGameRevision() => new string(GetGameRevisionPtr());
         public const string UnknownRevision = "unknown";
+
+        public static bool OnMainThread() => OnMainThreadPtr() != 0;
     }
 }

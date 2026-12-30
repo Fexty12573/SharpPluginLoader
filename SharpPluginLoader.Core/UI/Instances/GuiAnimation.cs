@@ -25,13 +25,16 @@ public class GuiAnimation : GuiNull
     /// <summary>
     /// The root of this instance's object tree. Actual type is cGUIObjRoot.
     /// </summary>
-    public GuiObject? Root => GetObject<GuiObject>(0x1C0);
+    public GuiRoot? Root => GetObject<GuiRoot>(0x1C0);
 
     /// <summary>
     /// Finds an object in this instance by its name.
     /// </summary>
     /// <param name="name">The name of the object to find.</param>
     /// <returns>The object, or <see langword="null"/> if it wasn't found.</returns>
+    /// <remarks>
+    /// This function is a shortcut for <code>anim.Root.FindObject(...)</code>
+    /// </remarks>
     public GuiObject? FindObject(string name) => FindObject<GuiObject>(name);
 
     /// <inheritdoc cref="FindObject(string)"/>

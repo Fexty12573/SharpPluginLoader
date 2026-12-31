@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.Loader;
 
 namespace SharpPluginLoader.Core.Diagnostics;
 
@@ -25,7 +27,7 @@ internal static class EntryPointGuard
         {
             _lastReported = e;
             Log.Error(
-                $"[Core] Exception escaping to native code from {entryPoint} (thread {Environment.CurrentManagedThreadId}):\n{e}"
+                $"[Core] Exception{DescribePlugin(e)} escaping to native code from {entryPoint} (thread {Environment.CurrentManagedThreadId}):\n{e}"
             );
         }
         catch
@@ -36,6 +38,21 @@ internal static class EntryPointGuard
         {
             _isReporting = false;
         }
+    }
+
+    /// <summary>
+    /// Gets a description of the plugin that threw the exception, or an empty string if it didn't come from a plugin.
+    /// </summary>
+    internal static string DescribePlugin(Exception e)
+    {
+        foreach (var frame in new StackTrace(e).GetFrames())
+        {
+            if (frame.GetMethod()?.Module.Assembly is { } assembly
+                && AssemblyLoadContext.GetLoadContext(assembly) is PluginLoadContext context)
+                return $" in plugin {context.Name}";
+        }
+
+        return "";
     }
 
     /// <summary>

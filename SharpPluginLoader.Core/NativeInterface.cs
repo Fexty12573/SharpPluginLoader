@@ -60,7 +60,7 @@ namespace SharpPluginLoader.Core
             AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             {
                 var e = (Exception)args.ExceptionObject;
-                Log.Error($"[Core] Unhandled exception: {e.GetType().Name}: {e.Message}, Stacktrace:\n{new StackTrace(e)}");
+                Log.Error($"[Core] Unhandled exception{EntryPointGuard.DescribePlugin(e)}: {e.GetType().Name}: {e.Message}, Stacktrace:\n{new StackTrace(e)}");
                 if (e.InnerException is not null)
                 {
                     Log.Error($"[Core] Inner exception: {e.InnerException.GetType().Name}: " +

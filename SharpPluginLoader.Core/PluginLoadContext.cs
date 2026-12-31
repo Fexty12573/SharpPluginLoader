@@ -9,7 +9,7 @@ namespace SharpPluginLoader.Core
 
         private readonly AssemblyDependencyResolver _resolver;
 
-        public PluginLoadContext(string pluginPath) : base(isCollectible: true)
+        public PluginLoadContext(string pluginPath) : base(Path.GetFileNameWithoutExtension(pluginPath), isCollectible: true)
         {
             _resolver = new AssemblyDependencyResolver(pluginPath);
         }

@@ -254,7 +254,6 @@ namespace SharpPluginLoader.Core
             Log.Debug($"Attempting to load {pluginPath}");
 
             var pluginName = Path.GetFileNameWithoutExtension(pluginPath);
-            var relPath = Path.GetRelativePath(".", pluginPath);
             var resolvedPath = ResolvePluginPath(pluginPath);
             var absPath = Path.GetFullPath(resolvedPath);
 
@@ -349,9 +348,11 @@ namespace SharpPluginLoader.Core
 
             lock (_contexts)
             {
-                if (_contexts.ContainsKey(relPath))
+                if (_contexts.TryGetValue(plugin.Key, out var other))
                 {
-                    Log.Warn($"Plugin {pluginPath} has the same name as another plugin! The plugin will be loaded but there is a");
+                    Log.Warn($"Plugin {pluginPath} has the same author and name as {other.Path}! It will not be loaded");
+                    context.Unload();
+                    return;
                 }
             }
 

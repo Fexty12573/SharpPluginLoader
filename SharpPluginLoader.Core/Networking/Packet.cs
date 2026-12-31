@@ -46,10 +46,13 @@ namespace SharpPluginLoader.Core.Networking
                 return;
             }
 
-            var nativeBuffer = NetBuffer.CreateNative(RequiredSize);
+            // The game writes the header too, unless it's disabled for this packet
+            var headerSize = Get<byte>(0x10) != 0 ? PacketBuilder.HeaderSize : 0;
+
+            var nativeBuffer = NetBuffer.CreateNative(headerSize + RequiredSize);
             new NativeAction<nint, nint>(GetVirtualFunction(6)).InvokeUnsafe(Instance, nativeBuffer.Instance);
 
-            buffer.WriteBytes(new NetBuffer(nativeBuffer).Buffer);
+            buffer.WriteBytes(new NetBuffer(nativeBuffer).Buffer[headerSize..]);
             NetBuffer.FreeNative(nativeBuffer);
         }
 

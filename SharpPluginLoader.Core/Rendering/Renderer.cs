@@ -527,6 +527,11 @@ namespace SharpPluginLoader.Core.Rendering
                                 _optionsChanged = false;
                             }
 
+                            // Right-aligned, unless the window is too narrow
+                            var versionPos = ImGui.GetWindowWidth() - ImGui.CalcTextSize(BuildInfo.Version).X - ImGui.GetStyle().WindowPadding.X;
+                            ImGui.SetCursorPosX(Math.Max(ImGui.GetCursorPosX(), versionPos));
+                            ImGui.Text(BuildInfo.Version);
+
                             ImGui.EndMenuBar();
                         }
 

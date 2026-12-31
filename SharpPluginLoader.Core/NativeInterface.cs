@@ -69,6 +69,8 @@ namespace SharpPluginLoader.Core
             };
 
             Log.Initialize(logFunc);
+            Log.Info($"[Core] SharpPluginLoader {BuildInfo.Version}");
+
             GetManagedFunctionPointers((ManagedFunctionPointers*)pointers);
         }
 
@@ -186,7 +188,7 @@ namespace SharpPluginLoader.Core
                 var hash = $"{typeName}.{methodName}".GetHashCode();
                 if (RetrievedMethods.TryGetValue(hash, out var retrievedMethod))
                 {
-                    Log.Info($"[Core] Found method {typeName}.{methodName} in cache");
+                    Log.Debug($"[Core] Found method {typeName}.{methodName} in cache");
                     return retrievedMethod.FunctionPointer;
                 }
 

@@ -105,6 +105,16 @@
         "Offset": -18
     },
     {
+        "Name": "Player:GetMemberIndex",
+        "Pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B B9 40 AE 00 00 48 8B D9",
+        "Offset": 0
+    },
+    {
+        "Name": "Player:GetPlayerAt",
+        "Pattern": "74 0F 48 8B 40 18 48 85 C0 74 06 F6 40 0C 0E 75 02 33 C0",
+        "Offset": -82
+    },
+    {
         "Name": "Weapon:RegisterCol",
         "Pattern": "41 83 F8 08 0F 83 0A 01 00 00 48 89 5C 24 10",
         "Offset": 0
@@ -215,6 +225,16 @@
         "Offset": -37
     },
     {
+        "Name": "Quest:QuestCompleted",
+        "Pattern": "40 55 56 48 8D 6C 24 A8 48 81 EC 58 01 00 00 89 91 80 31 01 00",
+        "Offset": 0
+    },
+    {
+        "Name": "Quest:QuestFailed",
+        "Pattern": "0F B6 DA C7 41 58 05 00 00 00 48 8B F9 44 89 81 80 31 01 00",
+        "Offset": -15
+    },
+    {
         "Name": "Quest:DepartOnQuest",
         "Pattern": "48 8B C4 53 55 48 81 EC 08 02 00 00",
         "Offset": 0
@@ -303,6 +323,16 @@
         "Name": "Network:ReceivePacket",
         "Pattern": "41 8B F9 48 81 C1 E0 07 00 00",
         "Offset": -30
+    },
+    {
+        "Name": "Network:IsOnline",
+        "Pattern": "81 FA 80 00 00 00 75 06 8B 91 BC 49 05 00 83 FA 02 73 60",
+        "Offset": 0
+    },
+    {
+        "Name": "Network:IsHost",
+        "Pattern": "8B 91 BC 49 05 00 48 8B 05 ? ? ? ? 8B CA 48 8B 8C C8 58 02 00 00 48 85 C9 74 23",
+        "Offset": -8
     },
     {
         "Name": "NetBuffer:Create",

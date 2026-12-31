@@ -38,10 +38,11 @@ namespace SharpPluginLoader.Core.Configuration
             InternalSaveConfig(plugin, GetConfig<T>(plugin));
         }
 
-        private static void InternalSaveConfig<T>(IPlugin plugin, T config) where T : class, IConfig
+        private static void InternalSaveConfig(IPlugin plugin, IConfig config)
         {
             Ensure.NotNull(plugin.ConfigPath);
-            var json = JsonSerializer.Serialize(config, WriteOptions);
+
+            var json = JsonSerializer.Serialize(config, config.GetType(), WriteOptions);
             File.WriteAllText(plugin.ConfigPath, json);
         }
 

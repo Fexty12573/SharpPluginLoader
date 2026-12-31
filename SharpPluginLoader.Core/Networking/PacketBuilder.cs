@@ -36,13 +36,14 @@ namespace SharpPluginLoader.Core.Networking
             // 1 - padding byte
             // 6 - decoy packet header
             // 6 - real packet header
-            var buffer = new NetBuffer(packet.RequiredSize + 8 + 4 + 1 + 6 + 6);
+            var payloadSize = packet.RequiredSize;
+            var buffer = new NetBuffer(PayloadOffset + payloadSize);
 
             // Write the vtable pointer
             buffer.WriteInt64NoBSwap(VtablePtr);
 
-            // Write the packet's size
-            buffer.WriteInt32NoBSwap(packet.RequiredSize);
+            // Write the packet's size, without either of the headers
+            buffer.WriteInt32NoBSwap(payloadSize);
             
             // Write padding byte at 0xC
             buffer.WriteByte(0);
@@ -77,11 +78,15 @@ namespace SharpPluginLoader.Core.Networking
         }
 
         [UnmanagedCallersOnly]
+        private static nint NativeGetDti() => 0; // Custom packets have no DTI
+
+        [UnmanagedCallersOnly]
         private static int NativeGetSize(nint packet)
         {
             try
             {
-                return MemoryUtil.Read<int>(packet + 0x8);
+                // The game reserves space for one packet header by itself, but we send two of them
+                return MemoryUtil.Read<int>(packet + PayloadSizeOffset) + HeaderSize;
             }
             catch (Exception e)
             {
@@ -95,11 +100,11 @@ namespace SharpPluginLoader.Core.Networking
         {
             try
             {
-                var src = (void*)(packet + 8 + 4 + 1); // Skip vtable + size + padding byte
+                var src = (void*)(packet + DecoyHeaderOffset);
                 var dst = (void*)MemoryUtil.Read<nint>(buffer + 0x48);
-                var size = (nuint)MemoryUtil.Read<int>(packet + 0x8);
+                var size = HeaderSize + HeaderSize + MemoryUtil.Read<int>(packet + PayloadSizeOffset);
 
-                NativeMemory.Copy(src, dst, size);
+                NativeMemory.Copy(src, dst, (nuint)size);
             }
             catch (Exception e)
             {
@@ -110,18 +115,34 @@ namespace SharpPluginLoader.Core.Networking
 
         static PacketBuilder()
         {
-            var vtable = new PacketVTable(&NativeGetSize, &NativeSerializer);
+            var vtable = new PacketVTable(&NativeGetDti, &NativeGetSize, &NativeSerializer);
             VtablePtr = MemoryUtil.Alloc(sizeof(PacketVTable));
             Marshal.StructureToPtr(vtable, VtablePtr, false);
         }
+
+        /// <summary>
+        /// Checks whether a native packet was created by <see cref="Build(IPacket)"/>. The fields of these packets
+        /// are not laid out like the ones of the game's packets.
+        /// </summary>
+        internal static bool IsCustomPacket(nint packet) => MemoryUtil.Read<nint>(packet) == VtablePtr;
+
+        // Layout of the packets created by Build
+        internal const int PayloadSizeOffset = 8;
+        internal const int DecoyHeaderOffset = PayloadSizeOffset + 4 + 1; // Skip size + padding byte
+        internal const int HeaderOffset = DecoyHeaderOffset + HeaderSize;
+        internal const int PayloadOffset = HeaderOffset + HeaderSize;
+
+        internal const int HeaderSize = 6; // id + session + type
 
         private static readonly nint VtablePtr;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe struct PacketVTable(delegate* unmanaged<nint, int> getSize, delegate* unmanaged<nint, nint, void> serialize)
+    internal unsafe struct PacketVTable(delegate* unmanaged<nint> getDti, delegate* unmanaged<nint, int> getSize,
+        delegate* unmanaged<nint, nint, void> serialize)
     {
-        public fixed long Unused[5];
+        public fixed long Unused[4];
+        public delegate* unmanaged<nint> GetDti = getDti;
         public delegate* unmanaged<nint, int> GetSize = getSize;
         public delegate* unmanaged<nint, nint, void> Serialize = serialize;
     }

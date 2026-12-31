@@ -44,12 +44,36 @@ namespace SharpPluginLoader.Core.Networking
             var isBroadcast = (option & 0x20) == 0 && dst > 0x40;
 
             foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnSendPacket))
-                plugin.OnSendPacket(packetObj, isBroadcast, (SessionIndex)sessionIndex);
-            
+            {
+                try
+                {
+                    plugin.OnSendPacket(packetObj, isBroadcast, (SessionIndex)sessionIndex);
+                }
+                catch (Exception e)
+                {
+                    LogPluginException(plugin, nameof(IPlugin.OnSendPacket), packetObj.Id, e);
+                }
+            }
+
             _sendPacketHook.Original(instance, packet, dst, option, sessionIndex);
         }
 
-        private static unsafe void ReceivePacketHook(nint instance, int src, nint data, int dataSize)
+        private static void ReceivePacketHook(nint instance, int src, nint data, int dataSize)
+        {
+            try
+            {
+                RaiseReceivePacket(data, dataSize);
+            }
+            catch (Exception e)
+            {
+                // The data comes from other players, so it can be too short to even contain the headers
+                Log.Error($"[Core] Failed to read a received packet ({dataSize} bytes): {e}");
+            }
+
+            _receivePacketHook.Original(instance, src, data, dataSize);
+        }
+
+        private static unsafe void RaiseReceivePacket(nint data, int dataSize)
         {
             var dataOffset = 6;
             var buffer = new NetBuffer(new ReadOnlySpan<byte>((void*)data, dataSize));
@@ -68,9 +92,21 @@ namespace SharpPluginLoader.Core.Networking
             var offsettedData = new ReadOnlySpan<byte>((void*)(data + dataOffset), dataSize - dataOffset);
 
             foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnReceivePacket))
-                plugin.OnReceivePacket(id, (PacketType)type, (SessionIndex)session, new NetBuffer(offsettedData));
+            {
+                try
+                {
+                    plugin.OnReceivePacket(id, (PacketType)type, (SessionIndex)session, new NetBuffer(offsettedData));
+                }
+                catch (Exception e)
+                {
+                    LogPluginException(plugin, nameof(IPlugin.OnReceivePacket), id, e);
+                }
+            }
+        }
 
-            _receivePacketHook.Original(instance, src, data, dataSize);
+        private static void LogPluginException(IPlugin plugin, string callback, uint packetId, Exception e)
+        {
+            Log.Error($"Unhandled exception in {callback} of plugin {plugin.Name} (packet 0x{packetId:X8}): {e}");
         }
 
         internal static void Initialize()

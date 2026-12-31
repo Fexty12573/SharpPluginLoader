@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -20,20 +21,31 @@ namespace SharpPluginLoader.Core.Networking
         public Packet() { }
 
         /// <inheritdoc />
-        public uint Id => Get<uint>(0x8);
+        public uint Id => IsCustom
+            ? BinaryPrimitives.ReverseEndianness(Get<uint>(PacketBuilder.HeaderOffset))
+            : Get<uint>(0x8);
 
         /// <inheritdoc />
-        public SessionIndex Session => Get<SessionIndex>(0xC);
+        public SessionIndex Session => Get<SessionIndex>(IsCustom ? PacketBuilder.HeaderOffset + 4 : 0xC);
 
         /// <inheritdoc />
-        public PacketType Type => Get<PacketType>(0xD);
+        public PacketType Type => (PacketType)Get<byte>(IsCustom ? PacketBuilder.HeaderOffset + 5 : 0xD);
 
         /// <inheritdoc />
-        public unsafe int RequiredSize => new NativeFunction<nint, int>(GetVirtualFunction(5)).InvokeUnsafe(Instance);
+        public unsafe int RequiredSize => IsCustom
+            ? Get<int>(PacketBuilder.PayloadSizeOffset)
+            : new NativeFunction<nint, int>(GetVirtualFunction(5)).InvokeUnsafe(Instance);
 
         /// <inheritdoc />
         public unsafe void Serialize(NetBuffer buffer)
         {
+            // InvokeUnsafe can't call the functions of custom packets, since those are managed
+            if (IsCustom)
+            {
+                buffer.WriteBytes(new ReadOnlySpan<byte>(GetPtrInline(PacketBuilder.PayloadOffset), RequiredSize));
+                return;
+            }
+
             var nativeBuffer = NetBuffer.CreateNative(RequiredSize);
             new NativeAction<nint, nint>(GetVirtualFunction(6)).InvokeUnsafe(Instance, nativeBuffer.Instance);
 
@@ -48,5 +60,7 @@ namespace SharpPluginLoader.Core.Networking
             new NativeAction<nint, nint>(GetVirtualFunction(7)).InvokeUnsafe(Instance, nativeBuffer.Instance);
             NetBuffer.FreeNative(nativeBuffer);
         }
+
+        private bool IsCustom => PacketBuilder.IsCustomPacket(Instance);
     }
 }

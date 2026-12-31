@@ -147,7 +147,8 @@ void TextureManager::unload_texture(TextureHandle handle) {
     }
 
     TextureEntry& entry = it->second;
-    if (!--entry.RefCount) {
+    const auto ref_count = --entry.RefCount;
+    if (ref_count == 0) {
         // Free the descriptor index
         if (m_is_d3d12) {
             m_free_descriptor_indices.push(entry.DescriptorIndex);
@@ -158,7 +159,7 @@ void TextureManager::unload_texture(TextureHandle handle) {
         m_textures.erase(it);
     }
 
-    dlog::debug("Unloaded texture: handle {}, ref_count {}", handle, entry.RefCount);
+    dlog::debug("Unloaded texture: handle {}, ref_count {}", handle, ref_count);
 }
 
 D3D12_GPU_DESCRIPTOR_HANDLE TextureManager::get_gpu_descriptor_handle(TextureEntry& entry, const D3D12_RESOURCE_DESC& desc) {

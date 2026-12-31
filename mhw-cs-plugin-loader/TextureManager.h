@@ -20,7 +20,7 @@ class TextureManager {
 
     struct TextureEntry {
         std::string Path;
-        ComPtr<IUnknown> Source;
+        ComPtr<IUnknown> Source = nullptr;
         u32 RefCount = 1;
         ComPtr<ID3D11ShaderResourceView> Texture11 = nullptr;
         ComPtr<ID3D12Resource> Texture12 = nullptr;
@@ -49,8 +49,6 @@ private:
     ComPtr<ID3D11Resource> clone_texture11(const ComPtr<ID3D11Resource>& src, const D3D11_TEXTURE2D_DESC& desc);
     ComPtr<ID3D12Resource> clone_texture12(const ComPtr<ID3D12Resource>& src, const D3D12_RESOURCE_DESC& desc);
 
-    void unregister_texture(TextureHandle handle);
-
     static void get_texture_dimensions(const ComPtr<ID3D11Resource>& texture, u32* width, u32* height);
     static void get_texture_dimensions(const ComPtr<ID3D12Resource>& texture, u32* width, u32* height);
     static D3D11_RESOURCE_DIMENSION get_resource_dimension(const ComPtr<ID3D11Resource>& texture);
@@ -71,7 +69,6 @@ private:
 
     std::mutex m_lock;
     std::unordered_map<TextureHandle, TextureEntry> m_textures;
-    std::unordered_map<void*, TextureHandle> m_registered_textures;
 
     // Delay texture releases by a couple frames in case they're still being drawn
     static constexpr u32 RELEASE_DELAY = 8;

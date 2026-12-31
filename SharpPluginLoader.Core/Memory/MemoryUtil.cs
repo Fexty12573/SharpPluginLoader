@@ -337,12 +337,16 @@ namespace SharpPluginLoader.Core.Memory
         /// Gets the length of a null-terminated string at a given address.
         /// </summary>
         /// <param name="address">The address of the string</param>
-        /// <param name="max">The maximum number of bytes to read, -1 for no limit</param>
         /// <returns>The length of the string</returns>
         /// <remarks>
         /// This method counts the number of bytes, not the number of characters.
         /// </remarks>
-        public static int StringLength(nint address, int max = -1)
+        public static int StringLength(nint address) => StringLength(address, -1);
+
+        /// <inheritdoc cref="StringLength(nint)"/>
+        /// <param name="address">The address of the string</param>
+        /// <param name="max">The maximum number of bytes to read, -1 for no limit</param>
+        public static int StringLength(nint address, int max)
         {
             var ptr = (byte*)address;
             var length = 0;
@@ -395,8 +399,11 @@ namespace SharpPluginLoader.Core.Memory
 
         #region Mirror Methods for long
 
+        /// <inheritdoc cref="StringLength(nint)"/>
+        public static int StringLength(long address) => StringLength((nint)address);
+
         /// <inheritdoc cref="StringLength(nint, int)"/>
-        public static int StringLength(long address, int max = -1) => StringLength((nint)address, max);
+        public static int StringLength(long address, int max) => StringLength((nint)address, max);
 
         /// <inheritdoc cref="ReadString(nint,Encoding)"/>
         public static string ReadString(long address, Encoding? encoding = null) => ReadString((nint)address, encoding);
@@ -405,8 +412,11 @@ namespace SharpPluginLoader.Core.Memory
 
         #region Mirror Methods for byte*
 
+        /// <inheritdoc cref="StringLength(nint)"/>
+        public static int StringLength(byte* address) => StringLength((nint)address);
+
         /// <inheritdoc cref="StringLength(nint, int)"/>
-        public static int StringLength(byte* address, int max = -1) => StringLength((nint)address, max);
+        public static int StringLength(byte* address, int max) => StringLength((nint)address, max);
 
         /// <inheritdoc cref="ReadString(nint,Encoding)"/>
         public static string ReadString(byte* address, Encoding? encoding = null) => ReadString((nint)address, encoding);

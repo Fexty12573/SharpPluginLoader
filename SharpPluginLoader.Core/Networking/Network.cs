@@ -52,6 +52,8 @@ namespace SharpPluginLoader.Core.Networking
             Send(packet, memberIndex, targetSession);
         }
 
+        internal static void SendToSelf(IPacket packet, SessionIndex targetSession) => Send(packet, 0x40, targetSession);
+
         private static unsafe void Send(IPacket packet, uint dst, SessionIndex targetSession)
         {
             var network = SingletonInstance;

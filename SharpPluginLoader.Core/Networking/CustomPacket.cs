@@ -50,6 +50,12 @@ public abstract class CustomPacket : IPacket
     public void SendTo(PacketSender player) => SendTo(player.MemberIndex, player.Session);
 
     /// <summary>
+    /// Sends the packet to yourself, e.g. to test a handler without a second player. Does nothing when offline.
+    /// </summary>
+    /// <param name="session">The session to send the packet to.</param>
+    public void SendToSelf(SessionIndex session = SessionIndex.Current) => Network.SendToSelf(this, session);
+
+    /// <summary>
     /// Writes the contents of the packet. The buffer grows as needed.
     /// </summary>
     protected virtual void Serialize(NetBuffer buffer) => PacketLayout.Get(GetType()).Write(buffer, this);

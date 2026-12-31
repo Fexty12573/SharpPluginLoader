@@ -30,41 +30,35 @@ public class Texture : Resource
     /// <summary>
     /// Obtains a handle to the texture, which can be passed to ImGui. This method actually uploads the texture to the GPU and creates the resource object.
     /// </summary>
-    /// <returns>A handle to the texture, or null if the texture couldn't be created.</returns>
+    /// <returns>A handle to the texture, or <see cref="TextureHandle.Invalid"/> if the texture couldn't be created.</returns>
     /// <remarks>
     /// Textures are cached internally, so calling this method multiple times for the same texture will return the same handle.
+    /// <para/>
+    /// Every call to this method needs its own call to <see cref="TextureHandle.Dispose"/>, so it's best to call it once and store the handle.
     /// </remarks>
-    public TextureHandle? GetTextureHandle()
+    public TextureHandle GetTextureHandle()
     {
         return Renderer.IsDirectX12
             ? GetTextureHandle12()
             : GetTextureHandle11();
     }
 
-    private TextureHandle? GetTextureHandle11()
+    private TextureHandle GetTextureHandle11()
     {
         var shaderRes = GetShaderResource();
         if (shaderRes is null)
-            return null;
+            return TextureHandle.Invalid;
 
-        nint handle = InternalCalls.RegisterTexture(shaderRes.Buffer.Resource11, shaderRes.Srv);
-        if (handle == 0)
-            return null;
-
-        return new TextureHandle(handle);
+        return InternalCalls.RegisterTexture(shaderRes.Buffer.Resource11, shaderRes.Srv);
     }
 
-    private TextureHandle? GetTextureHandle12()
+    private TextureHandle GetTextureHandle12()
     {
         var shaderRes = GetShaderResource();
         if (shaderRes is null)
-            return null;
+            return TextureHandle.Invalid;
 
-        nint handle = InternalCalls.RegisterTexture(shaderRes.Buffer.Resource12, 0);
-        if (handle == 0)
-            return null;
-
-        return new TextureHandle(handle);
+        return InternalCalls.RegisterTexture(shaderRes.Buffer.Resource12, 0);
     }
 
     private ShaderResource<DrawTexture>? GetShaderResource() => GetObject<ShaderResource<DrawTexture>>(0xA8);

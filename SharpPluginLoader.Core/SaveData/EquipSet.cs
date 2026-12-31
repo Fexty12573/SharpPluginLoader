@@ -1,4 +1,6 @@
-﻿using System.Text;
+﻿using System.Runtime.InteropServices;
+using System.Text;
+using SharpPluginLoader.Core.Memory;
 
 namespace SharpPluginLoader.Core.SaveData;
 
@@ -9,13 +11,15 @@ public class EquipSet : MtObject
 
     public ref int Index => ref GetRef<int>(0x8);
 
-    public string Name
+    public unsafe string Name
     {
-        get => Encoding.UTF8.GetString(NameBytes);
+        get => Encoding.UTF8.GetString(NamePtr, MemoryUtil.StringLength(NamePtr, 16));
         set
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThan(value.Length, 16);
-            Encoding.UTF8.GetBytes(value, NameBytes);
+            var count = Encoding.UTF8.GetBytes(value, NameBytes);
+            if (count < 16)
+                NameBytes[count] = 0;
         }
     }
 
@@ -46,5 +50,6 @@ public class EquipSet : MtObject
     public ref int WaistLayered => ref GetRef<int>(0x27C);
     public ref int LegsLayered => ref GetRef<int>(0x280);
 
+    private unsafe byte* NamePtr => GetPtrInline<byte>(0xC);
     private unsafe Span<byte> NameBytes => new(GetPtrInline(0xC), 16);
 }

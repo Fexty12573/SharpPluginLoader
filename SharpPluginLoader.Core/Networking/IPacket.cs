@@ -65,8 +65,8 @@ namespace SharpPluginLoader.Core.Networking
 
     public enum SessionIndex : byte
     {
-        Hub = 0,
-        Quest = 1,
+        Quest = 0,
+        Hub = 1,
         Session2 = 2,
         Session3 = 3,
         Current = 0x80

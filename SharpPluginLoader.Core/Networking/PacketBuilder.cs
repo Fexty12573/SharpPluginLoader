@@ -17,7 +17,9 @@ namespace SharpPluginLoader.Core.Networking
         /// </summary>
         /// <param name="packet">The packet to serialize.</param>
         /// <returns>The serialized packet as a buffer</returns>
-        public static NetBuffer Build(IPacket packet)
+        public static NetBuffer Build(IPacket packet) => Build(packet, packet.Session);
+
+        internal static NetBuffer Build(IPacket packet, SessionIndex session)
         {
             // Explanation:
             // This buffer is later sent to the game's networking system.
@@ -55,7 +57,7 @@ namespace SharpPluginLoader.Core.Networking
 
             // Write the packet's header
             buffer.WriteUInt32(packet.Id);
-            buffer.WriteByte((byte)packet.Session);
+            buffer.WriteByte((byte)session);
             buffer.WriteByte((byte)packet.Type);
 
             // Serialize the packet

@@ -49,14 +49,25 @@ namespace SharpPluginLoader.Core.Networking
         }
 
         /// <summary>
+        /// Creates an empty buffer that grows when something is written to it.
+        /// </summary>
+        internal NetBuffer()
+        {
+            _buffer = [];
+            _growable = true;
+        }
+
+        /// <summary>
         /// Gets the buffer.
         /// </summary>
-        public ReadOnlySpan<byte> Buffer => _buffer.AsSpan();
+        public ReadOnlySpan<byte> Buffer => _buffer.AsSpan(0, Size);
 
         /// <summary>
         /// Gets the size of the buffer.
         /// </summary>
-        public int Size { get; }
+        public int Size { get; private set; }
+
+        internal int Remaining => Size - _position;
 
         #region Write
 
@@ -66,8 +77,7 @@ namespace SharpPluginLoader.Core.Networking
         /// <param name="value">The byte value to write.</param>
         public void WriteByte(byte value)
         {
-            if (_position + 1 > Size)
-                throw new IndexOutOfRangeException();
+            Reserve(1);
 
             _buffer[_position++] = value;
         }
@@ -78,8 +88,7 @@ namespace SharpPluginLoader.Core.Networking
         /// <param name="value">The unsigned 16-bit integer value to write.</param>
         public void WriteUInt16(ushort value)
         {
-            if (_position + 2 > Size)
-                throw new IndexOutOfRangeException();
+            Reserve(2);
 
             *Ptr<ushort>() = BinaryPrimitives.ReverseEndianness(value);
             _position += 2;
@@ -91,8 +100,7 @@ namespace SharpPluginLoader.Core.Networking
         /// <param name="value">The unsigned 32-bit integer value to write.</param>
         public void WriteUInt32(uint value)
         {
-            if (_position + 4 > Size)
-                throw new IndexOutOfRangeException();
+            Reserve(4);
 
             *Ptr<uint>() = BinaryPrimitives.ReverseEndianness(value);
             _position += 4;
@@ -104,8 +112,7 @@ namespace SharpPluginLoader.Core.Networking
         /// <param name="value">The unsigned 64-bit integer value to write.</param>
         public void WriteUInt64(ulong value)
         {
-            if (_position + 8 > Size)
-                throw new IndexOutOfRangeException();
+            Reserve(8);
 
             *Ptr<ulong>() = BinaryPrimitives.ReverseEndianness(value);
             _position += 8;
@@ -117,8 +124,7 @@ namespace SharpPluginLoader.Core.Networking
         /// <param name="value">The signed byte value to write.</param>
         public void WriteSByte(sbyte value)
         {
-            if (_position + 1 > Size)
-                throw new IndexOutOfRangeException();
+            Reserve(1);
 
             *Ptr<sbyte>() = value;
             _position += 1;
@@ -130,8 +136,7 @@ namespace SharpPluginLoader.Core.Networking
         /// <param name="value">The signed 16-bit integer value to write.</param>
         public void WriteInt16(short value)
         {
-            if (_position + 2 > Size)
-                throw new IndexOutOfRangeException();
+            Reserve(2);
 
             *Ptr<short>() = BinaryPrimitives.ReverseEndianness(value);
             _position += 2;
@@ -143,8 +148,7 @@ namespace SharpPluginLoader.Core.Networking
         /// <param name="value">The signed 32-bit integer value to write.</param>
         public void WriteInt32(int value)
         {
-            if (_position + 4 > Size)
-                throw new IndexOutOfRangeException();
+            Reserve(4);
 
             *Ptr<int>() = BinaryPrimitives.ReverseEndianness(value);
             _position += 4;
@@ -156,8 +160,7 @@ namespace SharpPluginLoader.Core.Networking
         /// <param name="value">The signed 64-bit integer value to write.</param>
         public void WriteInt64(long value)
         {
-            if (_position + 8 > Size)
-                throw new IndexOutOfRangeException();
+            Reserve(8);
 
             *Ptr<long>() = BinaryPrimitives.ReverseEndianness(value);
             _position += 8;
@@ -196,8 +199,7 @@ namespace SharpPluginLoader.Core.Networking
         /// <param name="bytes">The byte array to write.</param>
         public void WriteBytes(ReadOnlySpan<byte> bytes)
         {
-            if (_position + bytes.Length > Size)
-                throw new IndexOutOfRangeException();
+            Reserve(bytes.Length);
 
             bytes.CopyTo(_buffer.AsSpan(_position));
             _position += bytes.Length;
@@ -212,7 +214,7 @@ namespace SharpPluginLoader.Core.Networking
             ArgumentNullException.ThrowIfNull(value);
 
             var bytes = Encoding.UTF8.GetBytes(value);
-            if (_position + bytes.Length > Size)
+            if (!_growable && _position + bytes.Length > Size)
                 throw new ArgumentOutOfRangeException(nameof(value));
 
             WriteBytes(bytes);
@@ -229,7 +231,7 @@ namespace SharpPluginLoader.Core.Networking
             ArgumentNullException.ThrowIfNull(encoding);
 
             var bytes = encoding.GetBytes(value);
-            if (_position + bytes.Length > Size)
+            if (!_growable && _position + bytes.Length > Size)
                 throw new ArgumentOutOfRangeException(nameof(value));
 
             WriteBytes(bytes);
@@ -453,13 +455,29 @@ namespace SharpPluginLoader.Core.Networking
             _position = nativeInstance.Get<int>(0x54);
         }
 
+        private void Reserve(int count)
+        {
+            var size = _position + count;
+            if (size <= Size)
+                return;
+
+            if (!_growable)
+                throw new IndexOutOfRangeException();
+
+            if (size > _buffer.Length)
+                Array.Resize(ref _buffer, Math.Max(size, _buffer.Length * 2));
+
+            Size = size;
+        }
+
         private T* Ptr<T>() where T : unmanaged
         {
             return (T*)(BufferPtr + _position);
         }
 
         private byte* BufferPtr => (byte*)Unsafe.AsPointer(ref _buffer[0]);
-        private readonly byte[] _buffer;
+        private byte[] _buffer;
+        private readonly bool _growable;
         private int _position;
 
         internal static MtObject CreateNative(int size)

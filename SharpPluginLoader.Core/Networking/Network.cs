@@ -24,19 +24,53 @@ namespace SharpPluginLoader.Core.Networking
         /// <param name="broadcast">Whether or not to broadcast the packet to everyone in the session.</param>
         /// <param name="memberIndex">If <paramref name="broadcast"/> is false, the index of the member to send the packet to.</param>
         /// <param name="targetSession">The session to send the packet to.</param>
-        public static unsafe void SendPacket(IPacket packet, bool broadcast = true, uint memberIndex = 0, SessionIndex targetSession = SessionIndex.Current)
+        public static void SendPacket(IPacket packet, bool broadcast = true, uint memberIndex = 0, SessionIndex targetSession = SessionIndex.Current)
         {
-            var assembledPacket = PacketBuilder.Build(packet);
-
-            fixed (byte* ptr = assembledPacket.Buffer)
-            {
-                var dst = broadcast ? 0xC0 : memberIndex;
-                var option = broadcast ? 0x10u : 0x30u;
-                SendPacketFunc.Invoke(SingletonInstance.Instance, (nint)ptr, dst, option, (uint)targetSession);
-            }
+            if (broadcast)
+                Send(packet, 0xC0, targetSession);
+            else if (memberIndex < MaxMembers) // Invalid indices were always ignored here
+                SendToMember(packet, memberIndex, targetSession);
         }
 
+        /// <summary>
+        /// Registers a function that is called for every packet of the given type that is received.
+        /// </summary>
+        /// <typeparam name="T">The type of the packet. Can be a <see cref="CustomPacket"/> or any other <see cref="IPacket"/>.</typeparam>
+        /// <param name="handler">The function to call, with the packet and the player who sent it.</param>
+        /// <remarks>
+        /// Handlers are called on the main thread, after <see cref="IPlugin.OnUpdate"/>. They are removed when the plugin is unloaded.
+        /// </remarks>
+        public static void RegisterHandler<T>(Action<T, PacketSender> handler) where T : IPacket, new()
+            => PacketHandlers.Add(handler);
+
         #region Internal
+        internal static void SendToMember(IPacket packet, uint memberIndex, SessionIndex targetSession)
+        {
+            // The game takes higher values for groups of players
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(memberIndex, MaxMembers);
+
+            Send(packet, memberIndex, targetSession);
+        }
+
+        private static unsafe void Send(IPacket packet, uint dst, SessionIndex targetSession)
+        {
+            var network = SingletonInstance;
+            var session = packet.Session;
+            if (packet is CustomPacket)
+            {
+                // The receiver needs to know the actual session to be able to reply
+                if (targetSession == SessionIndex.Current)
+                    targetSession = (SessionIndex)network.Get<uint>(0x549BC);
+
+                session = targetSession;
+            }
+
+            var assembledPacket = PacketBuilder.Build(packet, session);
+
+            fixed (byte* ptr = assembledPacket.Buffer)
+                SendPacketFunc.Invoke(network.Instance, (nint)ptr, dst, 0x10, (uint)targetSession);
+        }
+
         private static void SendPacketHook(nint instance, nint packet, uint dst,
             uint option, uint sessionIndex)
         {
@@ -62,7 +96,7 @@ namespace SharpPluginLoader.Core.Networking
         {
             try
             {
-                RaiseReceivePacket(data, dataSize);
+                RaiseReceivePacket(src, data, dataSize);
             }
             catch (Exception e)
             {
@@ -73,14 +107,14 @@ namespace SharpPluginLoader.Core.Networking
             _receivePacketHook.Original(instance, src, data, dataSize);
         }
 
-        private static unsafe void RaiseReceivePacket(nint data, int dataSize)
+        private static unsafe void RaiseReceivePacket(int src, nint data, int dataSize)
         {
             var dataOffset = 6;
             var buffer = new NetBuffer(new ReadOnlySpan<byte>((void*)data, dataSize));
             var id = buffer.ReadUInt32();
             var session = buffer.ReadByte();
             var type = buffer.ReadByte();
-            
+
             if (id == Utility.MakeDtiId("cPacketBase")) // Decoy Header
             {
                 id = buffer.ReadUInt32();
@@ -102,6 +136,8 @@ namespace SharpPluginLoader.Core.Networking
                     LogPluginException(plugin, nameof(IPlugin.OnReceivePacket), id, e);
                 }
             }
+
+            PacketHandlers.Enqueue(id, new PacketSender((uint)src, (SessionIndex)session), offsettedData);
         }
 
         private static void LogPluginException(IPlugin plugin, string callback, uint packetId, Exception e)
@@ -114,6 +150,8 @@ namespace SharpPluginLoader.Core.Networking
             _sendPacketHook = new Hook<SendPacketDelegate>(SendPacketHook, AddressRepository.Get("Network:SendPacket"));
             _receivePacketHook = new Hook<ReceivePacketDelegate>(ReceivePacketHook, AddressRepository.Get("Network:ReceivePacket"));
         }
+
+        private const uint MaxMembers = 16;
 
         private delegate void SendPacketDelegate(nint instance, nint packet, uint dst, uint option, uint sessionIndex);
         private delegate void ReceivePacketDelegate(nint instance, int src, nint data, int dataSize);

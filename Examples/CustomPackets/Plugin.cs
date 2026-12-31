@@ -2,26 +2,25 @@
 using SharpPluginLoader.Core.IO;
 using SharpPluginLoader.Core.Networking;
 
-namespace CustomPackets
+namespace CustomPackets;
+
+public class Plugin : IPlugin
 {
-    public class Plugin : IPlugin
+    public string Name => "CustomPackets";
+    public string Author => "Fexty";
+
+    public void OnLoad()
     {
-        public string Name => "CustomPackets";
-        public string Author => "Fexty";
-
-        public void OnUpdate(float deltaTime)
+        Network.RegisterHandler<PopupPacket>((packet, sender) =>
         {
-            if (Input.IsDown(Key.LeftControl) && Input.IsPressed(Key.P))
-                Network.SendPacket(new PopupPacket("Shidded farded and camed"));
-        }
+            Log.Info($"[CustomPackets] Got a popup from player {sender.MemberIndex}");
+            Gui.DisplayPopup(packet.Message, TimeSpan.FromMilliseconds(100));
+        });
+    }
 
-        public void OnReceivePacket(uint id, PacketType type, SessionIndex session, NetBuffer buffer)
-        {
-            if (id == PopupPacket.StaticId)
-            {
-                var packet = new PopupPacket(buffer);
-                Gui.DisplayPopup(packet.Message, TimeSpan.FromMilliseconds(100));
-            }
-        }
+    public void OnUpdate(float deltaTime)
+    {
+        if (Input.IsDown(Key.LeftControl) && Input.IsPressed(Key.P))
+            new PopupPacket { Message = "Shidded farded and camed" }.Send();
     }
 }

@@ -13,7 +13,7 @@ namespace SharpPluginLoader.Core.Networking
     /// </summary>
     /// <remarks>
     /// <b>Warning:</b> Do not inherit from this class for the purpose of creating custom packets!
-    /// Implement the <see cref="IPacket"/> interface directly instead.
+    /// Inherit from <see cref="CustomPacket"/> or implement the <see cref="IPacket"/> interface instead.
     /// </remarks>
     public class Packet : MtObject, IPacket
     {

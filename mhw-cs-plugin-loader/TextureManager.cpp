@@ -57,6 +57,7 @@ TextureHandle TextureManager::register_texture(void* texture, void *srv_from_gam
             return nullptr;
         }
 
+        ComPtr<ID3D11ShaderResourceView> srv;
         D3D11_TEXTURE2D_DESC desc = get_desc_2d(resource);
         if (format_strip_srgb(desc.Format)) {
             // Textures from the game might have Usage set to D3D11_USAGE_IMMUTABLE.
@@ -65,25 +66,27 @@ TextureHandle TextureManager::register_texture(void* texture, void *srv_from_gam
             desc.CPUAccessFlags = 0;
             desc.MiscFlags = 0;
             resource = clone_texture11(resource, desc);
-        } else if (srv_from_game != nullptr) {
-            return srv_from_game;
+        } else {
+            // The game can release its view at any time, so we need our own reference
+            srv = static_cast<ID3D11ShaderResourceView*>(srv_from_game);
         }
 
-        ComPtr<ID3D11ShaderResourceView> srv;
-        const D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc = {
-            .Format = desc.Format,
-            .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
-            .Texture2D = {
-                .MostDetailedMip = 0,
-                .MipLevels = (UINT)-1
-            }
-        };
+        if (!srv) {
+            const D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc = {
+                .Format = desc.Format,
+                .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
+                .Texture2D = {
+                    .MostDetailedMip = 0,
+                    .MipLevels = (UINT)-1
+                }
+            };
 
-        HandleResult(m_device11->CreateShaderResourceView(
-            resource.Get(),
-            &srv_desc,
-            srv.GetAddressOf()
-        ));
+            HandleResult(m_device11->CreateShaderResourceView(
+                resource.Get(),
+                &srv_desc,
+                srv.GetAddressOf()
+            ));
+        }
 
         entry.Texture11 = srv;
         handle = (TextureHandle)srv.Get();
@@ -149,17 +152,27 @@ void TextureManager::unload_texture(TextureHandle handle) {
     TextureEntry& entry = it->second;
     const auto ref_count = --entry.RefCount;
     if (ref_count == 0) {
-        // Free the descriptor index
-        if (m_is_d3d12) {
-            m_free_descriptor_indices.push(entry.DescriptorIndex);
-        }
-
         unregister_texture(handle);
 
+        m_released_textures.emplace(m_frame + RELEASE_DELAY, std::move(entry));
         m_textures.erase(it);
     }
 
     dlog::debug("Unloaded texture: handle {}, ref_count {}", handle, ref_count);
+}
+
+void TextureManager::release_textures() {
+    std::lock_guard lock(m_lock);
+
+    m_frame++;
+    while (!m_released_textures.empty() && m_released_textures.front().first <= m_frame) {
+        // Free the descriptor index
+        if (m_is_d3d12) {
+            m_free_descriptor_indices.push(m_released_textures.front().second.DescriptorIndex);
+        }
+
+        m_released_textures.pop();
+    }
 }
 
 D3D12_GPU_DESCRIPTOR_HANDLE TextureManager::get_gpu_descriptor_handle(TextureEntry& entry, const D3D12_RESOURCE_DESC& desc) {

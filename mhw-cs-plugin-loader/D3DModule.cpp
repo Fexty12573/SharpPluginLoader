@@ -509,6 +509,8 @@ void D3DModule::d3d12_present_hook_core(IDXGISwapChain* swap_chain, const std::s
     const auto swap_chain3 = (IDXGISwapChain3*)swap_chain;
     const auto& config = preloader::LoaderConfig::get();
 
+    m_texture_manager->release_textures();
+
     if (config.get_primitive_rendering_enabled()) {
         m_core_render();
         prm->render_primitives_for_d3d12(swap_chain3, m_d3d12_command_queue);
@@ -670,6 +672,8 @@ HRESULT D3DModule::d3d11_present_hook(IDXGISwapChain* swap_chain, UINT sync_inte
 
 void D3DModule::d3d11_present_hook_core(IDXGISwapChain* swap_chain, const std::shared_ptr<PrimitiveRenderingModule>& prm) const {
     const auto& config = preloader::LoaderConfig::get();
+
+    m_texture_manager->release_textures();
 
     if (config.get_primitive_rendering_enabled()) {
         m_core_render();

@@ -35,6 +35,9 @@ public:
     TextureHandle load_texture(std::string_view path, u32* out_width, u32* out_height);
     void unload_texture(TextureHandle handle);
 
+    // Has to be called once per frame
+    void release_textures();
+
     void update_context(const ComPtr<ID3D11DeviceContext>& context) { m_context11 = context; }
 
     static constexpr u32 DESCRIPTOR_HEAP_SIZE = 1024;
@@ -69,6 +72,11 @@ private:
     std::mutex m_lock;
     std::unordered_map<TextureHandle, TextureEntry> m_textures;
     std::unordered_map<void*, TextureHandle> m_registered_textures;
+
+    // Delay texture releases by a couple frames in case they're still being drawn
+    static constexpr u32 RELEASE_DELAY = 8;
+    std::queue<std::pair<u64, TextureEntry>> m_released_textures;
+    u64 m_frame = 0;
 
     u32 m_next_descriptor_index = 1; // 0 is reserved for the ImGui font texture
     std::queue<u32> m_free_descriptor_indices;

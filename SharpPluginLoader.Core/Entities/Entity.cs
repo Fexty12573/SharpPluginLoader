@@ -78,6 +78,60 @@ namespace SharpPluginLoader.Core.Entities
         }
 
         /// <summary>
+        /// Creates an effect on the entity from the given epv file, with the given sounds
+        /// </summary>
+        /// <param name="epv">The EPV file to take the efx from</param>
+        /// <param name="groupId">The efx group id</param>
+        /// <param name="effectId">The efx id</param>
+        /// <param name="sounds">The sounds to look up the group and id in, or null for an effect without sound</param>
+        /// <returns>A handle to the created effect</returns>
+        /// <exception cref="InvalidOperationException"></exception>
+        public nint CreateEffect(EffectProvider epv, uint groupId, uint effectId, EffectSoundContainer? sounds)
+        {
+            var effect = epv.GetEffect(groupId, effectId);
+            if (effect is null)
+                throw new InvalidOperationException("Requested EFX does not exist in given EPV");
+
+            return CreateEffect(effect, sounds);
+        }
+
+        /// <summary>
+        /// Creates the given effect on the entity, with the given sounds
+        /// </summary>
+        /// <param name="effect">The effect to create</param>
+        /// <param name="sounds">The sounds to look up the effect's group and id in, or null for an effect without sound</param>
+        /// <returns>A handle to the created effect</returns>
+        /// <remarks><see cref="CreateEffect(MtObject)"/> looks them up in the sounds of the entity's own EPV.</remarks>
+        /// <exception cref="InvalidOperationException"></exception>
+        public unsafe nint CreateEffect(MtObject effect, EffectSoundContainer? sounds)
+        {
+            var effectComponent = GetObject<MtObject>(0xA10);
+            if (effectComponent is null)
+                throw new InvalidOperationException("Entity does not have an effect component");
+
+            var param = MtDti.Find("cMhEfcParam")!.CreateInstance<MtObject>();
+            param.Set(0x60, -1); // Joint
+            param.Set(0x68, Math.Max(effectComponent.Get<int>(0x74), Get<int>(0x10) + 1)); // Move line, after the entity's
+            param.Set(0x70, Instance); // Parent
+            param.Set(0x91, false);
+            param.Set(0xBC, effectComponent.Get<uint>(0x775C));
+            param.Set(0xE0, sounds?.Handle ?? 0);
+            param.Set(0xE8, 0f); // Scale
+
+            var effectManager = SingletonManager.GetSingleton("sMhEffect")!;
+            var handle = ((delegate* unmanaged<nint, nint, nint, nint, nint, nint, nint>)effectManager.GetVirtualFunction(31))(
+                effectManager.Instance, MtDti.Find("uMhEffect")!.Instance, effectComponent.Get<nint>(0x60), effect.Instance, param.Instance, Instance);
+            param.Destroy(true);
+
+            var onCreated = (delegate* unmanaged<nint, nint, void>)effectComponent.Get<nint>(0x72A0);
+            var onCreatedTarget = effectComponent.Get<nint>(0x72A8);
+            if (onCreated != null && onCreatedTarget != 0)
+                onCreated(onCreatedTarget, handle);
+
+            return handle;
+        }
+
+        /// <summary>
         /// Spawns a shell on the entity
         /// </summary>
         /// <param name="shllIndex">The index of the shll in the entities shll list</param>

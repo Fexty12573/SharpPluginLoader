@@ -30,6 +30,11 @@
         "Offset": -22
     },
     {
+        "Name": "EffectSoundContainer:SetSoundParam",
+        "Pattern": "48 8D 5F 08 48 8B CB 48 8D 97 80 01 00 00",
+        "Offset": -94
+    },
+    {
         "Name": "Monster:LaunchAction",
         "Pattern": "84 C0 74 1E 48 8B 8B E0 89 00 00 48 8D 54 24 38 41 B8 01 00 00",
         "Offset": -24

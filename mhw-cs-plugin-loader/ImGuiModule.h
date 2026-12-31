@@ -25,4 +25,3 @@ private:
 
     static void notification(int type, int duration, const char* title, const char* text);
 };
-

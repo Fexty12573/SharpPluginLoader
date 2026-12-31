@@ -13,14 +13,14 @@ namespace SharpPluginLoader.Core.Dti;
 internal static class DtiExtensions
 {
     public static unsafe MtDti RegisterDti(
-        string name, 
+        string name,
         long size,
         NativeDtiDtorDelegate dtor,
         NativeDtiNewDelegate @new,
         NativeDtiCtorDelegate ctor,
         NativeDtiCtorArrayDelegate ctorArray,
-        MtDti? parent = null, 
-        uint attr = 0, 
+        MtDti? parent = null,
+        uint attr = 0,
         int allocatorIndex = 0)
     {
         var dtiObj = MemoryUtil.Alloc(DtiSize);

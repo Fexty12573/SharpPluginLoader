@@ -9,6 +9,6 @@ struct FileSystemFile : FileSystemItem {
     std::string_view extension() const { return std::string_view(Name).substr(Name.find_last_of('.')); }
     constexpr size_t size() const { return Contents.size(); }
 
-    FileSystemFile(std::string_view name, const std::vector<uint8_t>& contents)
+    FileSystemFile(std::string_view name, const std::vector<u8>& contents)
         : FileSystemItem(name), Contents(contents) { }
 };

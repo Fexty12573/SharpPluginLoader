@@ -25,5 +25,5 @@ void CoreModule::main_update_hook(const sMain* main) {
     const auto& self = NativePluginFramework::get_module<CoreModule>();
     self->m_plugin_on_update(main->mDeltaSec);
 
-    return self->m_main_update_hook.call(main);
+    self->m_main_update_hook.call(main);
 }

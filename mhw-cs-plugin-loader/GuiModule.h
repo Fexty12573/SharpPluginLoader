@@ -28,4 +28,3 @@ private:
         nullptr, //(void*)0x1402406b0
     };
 };
-

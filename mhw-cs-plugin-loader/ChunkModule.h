@@ -34,6 +34,3 @@ private:
     Ref<Chunk> m_default_chunk;
     std::unordered_map<std::string, Ref<Chunk>> m_chunks;
 };
-
-
-

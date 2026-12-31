@@ -27,7 +27,7 @@ void main(line GS_INPUT input[2], inout TriangleStream<GS_OUTPUT> stream)
 
     const float3 dir = p1.xyz - p0.xyz;
     const float3 right = cross(dir, float3(0, 1, 0));
-    const float4 up = normalize(float4(cross(dir, right), 0)) * LineWidth;
+    const float4 up = float4(normalize(cross(dir, right)), 0) * LineWidth;
     const float4 offset = float4(normalize(right), 0) * LineWidth;
 
     const GS_INPUT vertices[36] = {

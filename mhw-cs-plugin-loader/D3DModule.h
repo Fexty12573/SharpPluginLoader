@@ -33,6 +33,11 @@ private:
     void d3d12_initialize_imgui(IDXGISwapChain* swap_chain);
     void d3d11_initialize_imgui(IDXGISwapChain* swap_chain);
 
+    uintptr_t get_cdraw() const { return *(uintptr_t*)(m_render_singleton + 0x1F450); }
+
+    void d3d12_create_depth_view();
+    void d3d11_create_depth_view();
+
     void d3d12_deinitialize_imgui();
     void d3d11_deinitialize_imgui();
 
@@ -49,7 +54,7 @@ private:
     static HRESULT d3d12_create_compute_pipeline_state_hook(ID3D12Device* device, const D3D12_COMPUTE_PIPELINE_STATE_DESC* desc, REFIID riid, void** pipeline_state);
 
     static HRESULT d3d11_present_hook(IDXGISwapChain* swap_chain, UINT sync_interval, UINT flags);
-    void d3d11_present_hook_core(IDXGISwapChain* swap_chain, const std::shared_ptr<PrimitiveRenderingModule>& prm) const;
+    void d3d11_present_hook_core(IDXGISwapChain* swap_chain, const std::shared_ptr<PrimitiveRenderingModule>& prm);
     static HRESULT d3d11_create_vertex_shader_hook(ID3D11Device* device, const void* shader_bytecode, SIZE_T bytecode_length, ID3D11ClassLinkage* class_linkage, ID3D11VertexShader** vertex_shader);
     static HRESULT d3d11_create_pixel_shader_hook(ID3D11Device* device, const void* shader_bytecode, SIZE_T bytecode_length, ID3D11ClassLinkage* class_linkage, ID3D11PixelShader** pixel_shader);
     static HRESULT d3d11_create_compute_shader_hook(ID3D11Device* device, const void* shader_bytecode, SIZE_T bytecode_length, ID3D11ClassLinkage* class_linkage, ID3D11ComputeShader** compute_shader);
@@ -110,7 +115,7 @@ private:
 
     std::unique_ptr<TextureManager> m_texture_manager;
 
-    static inline bool get_shader_info(ShaderInfo& info, uint32_t* dxbc) {
+    static inline bool get_shader_info(ShaderInfo& info, u32* dxbc) {
         if (!dxbc) return false;
         std::string hash = std::format("{:08x}-{:08x}-{:08x}-{:08x}", dxbc[1], dxbc[2], dxbc[3], dxbc[4]);
         std::memcpy(info.DxbcHash, hash.c_str(), 35);
@@ -138,6 +143,9 @@ private:
     ComPtr<ID3D12GraphicsCommandList> m_d3d12_command_list = nullptr;
     ComPtr<ID3D12DescriptorHeap> m_d3d12_back_buffer_heap = nullptr;
     ComPtr<ID3D12DescriptorHeap> m_d3d12_srv_heap = nullptr;
+    ComPtr<ID3D12DescriptorHeap> m_d3d12_dsv_heap = nullptr;
+    ComPtr<ID3D12Resource> m_d3d12_depth_stencil_texture;
+    D3D12_CPU_DESCRIPTOR_HANDLE m_d3d12_depth_stencil_view;
 
     static constexpr u32 D3D12_DESCRIPTOR_HEAP_SIZE = TextureManager::DESCRIPTOR_HEAP_SIZE;
 
@@ -147,6 +155,9 @@ private:
 
     ID3D11Device* m_d3d11_device = nullptr;
     ComPtr<ID3D11DeviceContext> m_d3d11_device_context = nullptr;
+
+    ComPtr<ID3D11Texture2D> m_d3d11_depth_stencil_texture = nullptr;
+    ComPtr<ID3D11DepthStencilView> m_d3d11_depth_stencil_view = nullptr;
 
     #pragma endregion
 

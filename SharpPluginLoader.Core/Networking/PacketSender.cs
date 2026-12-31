@@ -1,4 +1,6 @@
-﻿namespace SharpPluginLoader.Core.Networking;
+﻿using SharpPluginLoader.Core.Entities;
+
+namespace SharpPluginLoader.Core.Networking;
 
 /// <summary>
 /// The player who sent a packet.
@@ -15,4 +17,10 @@ public readonly record struct PacketSender(uint MemberIndex, SessionIndex Sessio
     /// </summary>
     /// <param name="packet">The packet to reply with.</param>
     public void ReplyWith(IPacket packet) => Network.SendToMember(packet, MemberIndex, Session);
+
+    /// <summary>
+    /// Gets the player who sent the packet. Equivalent to: <code>Network.GetPlayer(sender.MemberIndex, sender.Session)</code>
+    /// </summary>
+    /// <returns>The player, or <see langword="null"/> if their character isn't loaded.</returns>
+    public Player? GetPlayer() => Network.GetPlayer(MemberIndex, Session);
 }

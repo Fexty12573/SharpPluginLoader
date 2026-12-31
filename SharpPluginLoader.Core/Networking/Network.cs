@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using SharpPluginLoader.Core.Entities;
 using SharpPluginLoader.Core.Memory;
 
 namespace SharpPluginLoader.Core.Networking
@@ -16,6 +17,53 @@ namespace SharpPluginLoader.Core.Networking
         /// The sMhNetwork singleton instance.
         /// </summary>
         public static MtObject SingletonInstance => SingletonManager.GetSingleton("sMhNetwork")!;
+
+        /// <summary>
+        /// Checks if you are connected to the specified session.
+        /// </summary>
+        /// <param name="session">The session to check.</param>
+        /// <remarks>You can still be connected to the quest session for a while after a quest is over.</remarks>
+        public static unsafe bool IsOnline(SessionIndex session = SessionIndex.Current)
+            => IsOnlineFunc.InvokeUnsafe(SingletonInstance.Instance, (uint)session) != 0;
+
+        /// <summary>
+        /// Checks if you are the host of the specified session. Always false when you are not connected to it.
+        /// </summary>
+        /// <param name="session">The session to check.</param>
+        public static unsafe bool IsHost(SessionIndex session = SessionIndex.Current)
+            => IsHostFunc.InvokeUnsafe(SingletonInstance.Instance, (uint)session) != 0;
+
+        /// <summary>
+        /// Gets your own member index in the specified session.
+        /// </summary>
+        /// <param name="session">The session to get the index for.</param>
+        /// <returns>Your member index, or <see langword="null"/> if you are not connected to the session.</returns>
+        public static unsafe uint? GetMemberIndex(SessionIndex session = SessionIndex.Current)
+        {
+            if (!IsOnline(session))
+                return null;
+
+            var index = GetMemberIndexFunc.InvokeUnsafe(Player.SingletonInstance.Instance, (uint)session);
+            return index >= 0 ? (uint)index : null;
+        }
+
+        /// <summary>
+        /// Gets the player with the given member index.
+        /// </summary>
+        /// <param name="memberIndex">The index of the player in the session.</param>
+        /// <param name="session">The session the index belongs to.</param>
+        /// <returns>
+        /// The player, or <see langword="null"/> if there is no such member or their character isn't loaded, e.g. because
+        /// they are in a different area.
+        /// </returns>
+        public static unsafe Player? GetPlayer(uint memberIndex, SessionIndex session = SessionIndex.Current)
+        {
+            if (memberIndex >= MaxMembers)
+                return null;
+
+            var player = GetPlayerFunc.InvokeUnsafe(Player.SingletonInstance.Instance, memberIndex, (uint)session);
+            return player != 0 ? new Player(player) : null;
+        }
 
         /// <summary>
         /// Sends a packet to other people in the specified session.
@@ -161,6 +209,10 @@ namespace SharpPluginLoader.Core.Networking
         private static Hook<SendPacketDelegate> _sendPacketHook = null!;
         private static Hook<ReceivePacketDelegate> _receivePacketHook = null!;
         private static readonly NativeAction<nint, nint, uint, uint, uint> SendPacketFunc = new(AddressRepository.Get("Network:SendPacket"));
+        private static readonly NativeFunction<nint, uint, byte> IsOnlineFunc = new(AddressRepository.Get("Network:IsOnline"));
+        private static readonly NativeFunction<nint, uint, byte> IsHostFunc = new(AddressRepository.Get("Network:IsHost"));
+        private static readonly NativeFunction<nint, uint, int> GetMemberIndexFunc = new(AddressRepository.Get("Player:GetMemberIndex"));
+        private static readonly NativeFunction<nint, uint, uint, nint> GetPlayerFunc = new(AddressRepository.Get("Player:GetPlayerAt"));
         #endregion
     }
 }

@@ -87,6 +87,10 @@ namespace SharpPluginLoader.Core
             // EndQuest: 141b646c0 (When you complete/fail the quest)
             _endQuestHook = Hook.Create<EndQuest>(AddressRepository.Get("Quest:EndQuest"), EndQuestHook);
 
+            // QuestCompleted: 141b6f640, QuestFailed: 141b70670 (When the quest has ended, EndQuest is only used online)
+            _questCompletedHook = Hook.Create<QuestCompleted>(AddressRepository.Get("Quest:QuestCompleted"), QuestCompletedHook);
+            _questFailedHook = Hook.Create<QuestFailed>(AddressRepository.Get("Quest:QuestFailed"), QuestFailedHook);
+
             // DepartOnQuest: 141b69140 (When you click depart on quest)
             _departOnQuestHook = Hook.Create<DepartOnQuest>(AddressRepository.Get("Quest:DepartOnQuest"), DepartOnQuestHook);
         }
@@ -102,6 +106,8 @@ namespace SharpPluginLoader.Core
 
         private static void EnterQuestHook(nint questMgr)
         {
+            _questEndRaised = false;
+
             foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnQuestEnter))
                 plugin.OnQuestEnter(CurrentQuestId);
 
@@ -153,17 +159,11 @@ namespace SharpPluginLoader.Core
             switch (reason)
             {
                 case QuestEndReason.Complete:
-                {
-                    foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnQuestComplete))
-                        plugin.OnQuestComplete(CurrentQuestId);
+                    RaiseQuestComplete();
                     break;
-                }
                 case QuestEndReason.Fail:
-                {
-                    foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnQuestFail))
-                        plugin.OnQuestFail(CurrentQuestId);
+                    RaiseQuestFail();
                     break;
-                }
                 default:
                     Log.Debug($"Unknown quest end reason: {reason}");
                     break;
@@ -172,6 +172,38 @@ namespace SharpPluginLoader.Core
             _endQuestHook.Original(questMgr, unk1, frames, reason);
         }
 
+        private static void QuestCompletedHook(nint questMgr, int frames)
+        {
+            // Online, EndQuest usually raised the event already
+            if (!_questEndRaised)
+                RaiseQuestComplete();
+
+            _questCompletedHook.Original(questMgr, frames);
+        }
+
+        private static void QuestFailedHook(nint questMgr, byte reason, int frames)
+        {
+            if (!_questEndRaised)
+                RaiseQuestFail();
+
+            _questFailedHook.Original(questMgr, reason, frames);
+        }
+
+        private static void RaiseQuestComplete()
+        {
+            _questEndRaised = true;
+            foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnQuestComplete))
+                plugin.OnQuestComplete(CurrentQuestId);
+        }
+
+        private static void RaiseQuestFail()
+        {
+            _questEndRaised = true;
+            foreach (var plugin in PluginManager.Instance.GetPlugins(p => p.OnQuestFail))
+                plugin.OnQuestFail(CurrentQuestId);
+        }
+
+        private static bool _questEndRaised;
         private static Hook<AcceptQuest> _acceptQuestHook = null!;
         private static Hook<EnterQuest> _enterQuestHook = null!;
         private static Hook<LeaveQuest> _leaveQuestHook = null!;
@@ -180,6 +212,8 @@ namespace SharpPluginLoader.Core
         private static Hook<CancelQuest> _cancelQuestHook = null!;
         private static Hook<DepartOnQuest> _departOnQuestHook = null!;
         private static Hook<EndQuest> _endQuestHook = null!;
+        private static Hook<QuestCompleted> _questCompletedHook = null!;
+        private static Hook<QuestFailed> _questFailedHook = null!;
         private static readonly NativeFunction<nint, int, int, nint> GetQuestNameFunc = new(AddressRepository.Get("Quest:GetQuestName"));
 
         private delegate void AcceptQuest(nint questMgr, int questId, bool unk);
@@ -190,6 +224,8 @@ namespace SharpPluginLoader.Core
         private delegate void CancelQuest(nint questMgr);
         private delegate void DepartOnQuest(nint questMgr, bool unk);
         private delegate void EndQuest(nint questMgr, bool unk1, nint frames, QuestEndReason reason);
+        private delegate void QuestCompleted(nint questMgr, int frames);
+        private delegate void QuestFailed(nint questMgr, byte reason, int frames);
 
         private enum QuestEndReason : uint
         {

@@ -25,15 +25,14 @@ static bool format_strip_srgb(DXGI_FORMAT& format) {
 TextureHandle TextureManager::register_texture(void* texture, void *srv_from_game) {
     std::lock_guard lock(m_lock);
 
-    TextureHandle handle;
-
-    const auto it = m_registered_textures.find(texture);
-    if (it != m_registered_textures.end()) {
-        handle = it->second;
-        m_textures[handle].RefCount++;
-        return handle;
+    for (auto it = m_textures.begin(); it != m_textures.end(); it++) {
+        if (it->second.Source.Get() == texture) {
+            it->second.RefCount++;
+            return it->first;
+        }
     }
 
+    TextureHandle handle;
     TextureEntry entry = { .Source = (IUnknown*)texture };
 
     if (m_is_d3d12) {
@@ -94,8 +93,6 @@ TextureHandle TextureManager::register_texture(void* texture, void *srv_from_gam
 
     dlog::debug("Registered texture: handle {}", handle);
 
-    m_registered_textures.emplace(texture, handle);
-
     m_textures.emplace(handle, std::move(entry));
     return handle;
 }
@@ -130,16 +127,6 @@ TextureHandle TextureManager::load_texture(std::string_view path, u32* out_width
     return handle;
 }
 
-void TextureManager::unregister_texture(TextureHandle handle) {
-    for (auto it = m_registered_textures.begin(); it != m_registered_textures.end(); it++) {
-        if (it->second == handle) {
-            m_registered_textures.erase(it);
-            dlog::debug("Unregistered texture: handle {}", handle);
-            break;
-        }
-    }
-}
-
 void TextureManager::unload_texture(TextureHandle handle) {
     std::lock_guard lock(m_lock);
 
@@ -152,8 +139,6 @@ void TextureManager::unload_texture(TextureHandle handle) {
     TextureEntry& entry = it->second;
     const auto ref_count = --entry.RefCount;
     if (ref_count == 0) {
-        unregister_texture(handle);
-
         m_released_textures.emplace(m_frame + RELEASE_DELAY, std::move(entry));
         m_textures.erase(it);
     }

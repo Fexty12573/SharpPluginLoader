@@ -56,7 +56,7 @@ private:
 
     static HRESULT d3d_resize_buffers_hook(IDXGISwapChain* swap_chain, UINT buffer_count, UINT w, UINT h, DXGI_FORMAT format, UINT flags);
 
-    static LRESULT my_window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
+    static LRESULT wndproc_hook(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
     struct FrameContext {
         ComPtr<ID3D12CommandAllocator> CommandAllocator = nullptr;
@@ -108,6 +108,8 @@ private:
     safetyhook::InlineHook m_d3d_create_pixel_shader_hook;
     safetyhook::InlineHook m_d3d_create_compute_shader_hook;
 
+    safetyhook::InlineHook m_wndproc_hook;
+
     std::unique_ptr<TextureManager> m_texture_manager;
 
     static inline bool get_shader_info(ShaderInfo& info, uint32_t* dxbc) {
@@ -155,7 +157,6 @@ private:
     IDXGISwapChain* m_swap_chain = nullptr;
 
     HWND m_game_window = nullptr;
-    WNDPROC m_game_window_proc = nullptr;
 
     ImGuiContext*(*m_core_initialize_imgui)(MtSize viewport_size, MtSize window_size, bool d3d12, const preloader::LoaderGuiConfig* config) = nullptr;
     void(*m_core_render)() = nullptr;

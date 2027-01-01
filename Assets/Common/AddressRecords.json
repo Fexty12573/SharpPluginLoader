@@ -475,6 +475,11 @@
         "Offset": 9
     },
     {
+        "Name": "Window:WndProc",
+        "Pattern": "48 89 74 24 18 57 48 81 EC 40 0A 00 00 80 3D ?? ?? ?? ?? 00",
+        "Offset": -10
+    },
+    {
         "Name": "D3DRender12:RecordPendingCopies",
         "Pattern": "88 54 24 10 55 57 41 55 48 8D 6C 24 A0 48 81 EC 60 01 00 00 4C 8B 81 80 11 00 00",
         "Offset": 0
@@ -595,9 +600,9 @@
         "Offset": 0
     },
     {
-      "Name": "Gui:Ctor",
-      "Pattern": "48 8D 8F 70 04 00 00 48 89 07 E8 ? ? ? ? 33 F6 48 8D 8F 78 13 00 00",
-      "Offset": -30
+        "Name": "Gui:Ctor",
+        "Pattern": "48 8D 8F 70 04 00 00 48 89 07 E8 ? ? ? ? 33 F6 48 8D 8F 78 13 00 00",
+        "Offset": -30
     },
     {
         "Name": "Gui:RegisterInput",
@@ -665,14 +670,14 @@
         "Offset": -6
     },
     {
-      "Name": "StartMenu:IsOptionClickable",
-      "Pattern": "48 83 EC 20 48 63 DA 48 8B F9 83 FB 4B",
-      "Offset": -6
+        "Name": "StartMenu:IsOptionClickable",
+        "Pattern": "48 83 EC 20 48 63 DA 48 8B F9 83 FB 4B",
+        "Offset": -6
     },
     {
-      "Name": "StartMenu:IsOptionVisible",
-      "Pattern": "3C 01 74 1E 83 FB 33 77 2B 48 B9 00 90 27 00 00 00 08 00",
-      "Offset": -37
+        "Name": "StartMenu:IsOptionVisible",
+        "Pattern": "3C 01 74 1E 83 FB 33 77 2B 48 B9 00 90 27 00 00 00 08 00",
+        "Offset": -37
     },
     {
         "Name": "Gui:GetLanguageIdentifierFromId",

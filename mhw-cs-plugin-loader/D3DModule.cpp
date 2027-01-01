@@ -123,6 +123,9 @@ void D3DModule::common_initialize(const uintptr_t render_singleton) {
         }
     }
 
+    const auto wndproc = (void*)NativePluginFramework::get_repository_address("Window:WndProc");
+    m_wndproc_hook = safetyhook::create_inline(wndproc, wndproc_hook);
+
     const auto renderer = *(uintptr_t*)(render_singleton + 0x78);
     if (m_is_d3d12) {
         initialize_for_d3d12(renderer);
@@ -250,10 +253,6 @@ void D3DModule::common_initialize_imgui(IDXGISwapChain* swap_chain, DXGI_SWAP_CH
     }
 
     ImGui_ImplWin32_EnableDpiAwareness();
-
-    if (GetWindowLongPtr(m_game_window, GWLP_WNDPROC) != (LONG_PTR)my_window_proc) {
-        m_game_window_proc = (WNDPROC)SetWindowLongPtr(m_game_window, GWLP_WNDPROC, (LONG_PTR)my_window_proc);
-    }
 }
 
 // DXGI exposes methods to set a swap-chain color space, but not to query the
@@ -771,10 +770,10 @@ HRESULT D3DModule::d3d_resize_buffers_hook(IDXGISwapChain* swap_chain, UINT buff
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
-LRESULT D3DModule::my_window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
+LRESULT D3DModule::wndproc_hook(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     const auto self = NativePluginFramework::get_module<D3DModule>();
     if (self->m_is_initialized) {
-        ImGui_ImplWin32_WndProcHandler(hwnd, msg, wparam, lparam);
+        ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam);
     }
-    return CallWindowProc(self->m_game_window_proc, hwnd, msg, wparam, lparam);
+    return self->m_wndproc_hook.call<LRESULT>(hWnd, msg, wParam, lParam);
 }
